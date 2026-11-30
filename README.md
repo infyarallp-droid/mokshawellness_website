@@ -63,11 +63,11 @@ All are server-only except `NEXT_PUBLIC_SITE_URL`.
 
 | Variable | Value |
 |---|---|
-| `NEXT_PUBLIC_SITE_URL` | Public address, e.g. `https://www.mokshawellness.in` |
-| `ADMIN_API_URL` | Admin API base URL |
+| `NEXT_PUBLIC_SITE_URL` | Public address: `https://www.themokshawellness.com`. Required in production: without it the sitemap, page addresses for Google and link previews say `http://localhost:3000`. |
+| `ADMIN_API_URL` | Admin API base URL (production: `https://moksha-api-b5pt.onrender.com`) |
 | `PUBLIC_LEADS_API_KEY` | = `PUBLIC_LEADS_API_KEY` on the API (enquiry form → Leads) |
 | `WEBSITE_SERVICE_KEY` | = `WEBSITE_SERVICE_KEY` on the API (accounts, payments, previews) |
-| `REVALIDATE_SECRET` | = `WEBSITE_REVALIDATE_SECRET` on the API (instant refresh after publishing) |
+| `REVALIDATE_SECRET` | = `WEBSITE_REVALIDATE_SECRET` on the API (instant refresh after publishing). Name it exactly `REVALIDATE_SECRET` here, without the API's `WEBSITE_` prefix; otherwise every refresh is rejected and changes take up to 5 minutes. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional — Google sign-in (admin repo: docs/SETUP_GOOGLE_AUTH.md) |
 
 ## Logo
@@ -80,7 +80,7 @@ the manifest icons. Brand colours (`src/app/globals.css`): lotus green `#093a18`
 ## Deploy (Vercel)
 
 1. Import the repository (framework: Next.js).
-2. Set the environment variables above.
+2. Set the environment variables above. Changing them later takes effect only after a redeploy (Deployments → ⋯ → Redeploy).
 3. Deploy, then follow the admin repo's DEPLOYMENT.md → *Verify in production*.
 4. Custom domain: add it in Vercel and update `NEXT_PUBLIC_SITE_URL`, the API's `WEBSITE_URL`, and the Google OAuth redirect URI.
 
