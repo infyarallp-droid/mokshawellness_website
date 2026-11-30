@@ -9,9 +9,9 @@
 | `pnpm build` | Production build (pages, routes, config) |
 | `pnpm test:e2e` | Browser journeys with Playwright (below) |
 
-The admin API has its own suite (103 tests: accounts, Google sign-in, Website Logins, CMS, WhatsApp
-consent/campaigns/rules/outbox, Razorpay orders/webhooks/refunds, access control, and the original
-studio scenarios) — run `pnpm --filter @moksha/api test` in the admin repo.
+The admin API has its own suite (accounts, Google sign-in, Website Logins, CMS, Blog, Zoom classes,
+WhatsApp consent/campaigns/rules/outbox, Razorpay orders/webhooks/refunds, the AI chatbot, access
+control, and the original studio scenarios) — run `pnpm --filter @moksha/api test` in the admin repo.
 
 ## Browser journeys (Playwright)
 
