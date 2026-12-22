@@ -3,14 +3,9 @@
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
-type Source = 'YOUTUBE' | 'VIMEO' | 'UPLOAD';
-const PLAY_EVENT = 'mw-video-play';
+import { vimeoId, youtubeId, type VideoSource as Source } from '@/lib/video';
 
-export function youtubeId(url: string): string | null {
-  const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/))([A-Za-z0-9_-]{6,})/);
-  return m?.[1] ?? null;
-}
-const vimeoId = (url: string) => url.match(/vimeo\.com\/(?:video\/)?(\d+)/)?.[1] ?? null;
+const PLAY_EVENT = 'mw-video-play';
 
 /**
  * Click-to-play video. Nothing from YouTube/Vimeo loads until the visitor presses

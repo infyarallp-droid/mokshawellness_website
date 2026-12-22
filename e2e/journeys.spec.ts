@@ -14,7 +14,10 @@ const SHOTS = process.env.SHOT_DIR ?? path.join('test-results', 'screenshots');
 const run = Date.now().toString().slice(-6);
 const mobile = `9${run}${Math.floor(Math.random() * 900 + 100)}`; // 10 digits starting 9
 const password = `Lotus${run}x`;
-const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+// caret: 'initial' — by default Playwright hides the text cursor by putting an inline style on every
+// element; a screenshot taken before React hydrates then shows up as a hydration-mismatch console error.
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true, caret: 'initial' });
 
 /** Fail the test on browser console errors (e.g. a Content-Security-Policy block). */
 function watchConsole(page: Page) {
@@ -230,6 +233,95 @@ test('admin adds a team member with a photo; it appears on the Team page', async
   await page.getByLabel('Show archived').check();
   await page.getByRole('listitem').filter({ hasText: `Asha ${run}` }).getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('button', { name: 'Delete' }).last().click();
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('admin puts a YouTube video and an uploaded video in an article; the blog shows both players', async ({ page }) => {
+  test.skip(!ADMIN_EMAIL, 'E2E_ADMIN_EMAIL not set');
+  const errors = watchConsole(page);
+  // This checks the website's click-to-play, not YouTube itself, so YouTube's player gets an empty page.
+  await page.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>player</title>' }));
+  // The start of an MP4 file: enough for the upload check, no binary file in the repo.
+  const clip = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(4), Buffer.from('mp42isom')]);
+  const clipName = `e2e-clip-${run}.mp4`;
+  const title = `Morning stretch ${run}`;
+
+  await adminLogin(page);
+  await page.getByRole('link', { name: 'Blog' }).click();
+  await page.getByRole('button', { name: '+ Write an article' }).click();
+  const form = page.getByRole('dialog', { name: 'Write an article' });
+  const video = page.getByRole('dialog', { name: 'Add a video' });
+  await form.getByLabel('Title *').fill(title);
+  await form.getByLabel('Summary *').fill('A short routine to wake up the body, with a video to follow along.');
+  const article = form.getByPlaceholder(/Write your article here/);
+  await article.fill('Start slowly and breathe through each movement.');
+
+  // Escape closes only the video box; the unsaved article stays open.
+  await form.getByRole('button', { name: '+ Video' }).click();
+  await expect(video).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(video).toBeHidden();
+  await expect(form).toBeVisible();
+
+  // A YouTube link: a wrong address is refused, then a real one goes in with its caption.
+  await form.getByRole('button', { name: '+ Video' }).click();
+  await video.getByLabel('Video link *').fill('https://example.com/not-a-video');
+  await expect(video.getByText(/Paste a YouTube link/)).toBeVisible();
+  await expect(video.getByRole('button', { name: 'Add to article' })).toBeDisabled();
+  await video.getByLabel('Video link *').fill('https://youtu.be/dQw4w9WgXcQ');
+  await video.getByLabel('Caption (optional)').fill('Follow along [10 minutes]');
+  await shot(page, 'admin-blog-video-dialog');
+  await video.getByRole('button', { name: 'Add to article' }).click();
+  await expect(video).toBeHidden();
+  await expect(article).toHaveValue(/!\[Follow along 10 minutes\]\(https:\/\/youtu\.be\/dQw4w9WgXcQ\)/);
+
+  // An uploaded file.
+  await form.getByRole('button', { name: '+ Video' }).click();
+  await video.getByRole('button', { name: /Upload a video file/ }).click();
+  await video.locator('input[type=file]').setInputFiles({ name: clipName, mimeType: 'video/mp4', buffer: clip });
+  await expect(video.getByRole('button', { name: 'Add to article' })).toBeEnabled();
+  await video.getByLabel('Caption (optional)').fill('The same stretch, close up');
+  await video.getByRole('button', { name: 'Add to article' }).click();
+  await expect(article).toHaveValue(/!\[The same stretch, close up\]\(\S+\/videos\/\S+\.mp4\)/);
+  await form.getByLabel('Visibility').selectOption('PUBLISHED');
+  await shot(page, 'admin-blog-video-article');
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText(title)).toBeVisible();
+
+  await expect(async () => {
+    const res = await page.goto(`${SITE}/blog/morning-stretch-${run}`);
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole('heading', { name: title })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000, intervals: [1000, 2000, 3000] });
+  const youtube = page.getByRole('button', { name: 'Play video: Follow along 10 minutes' });
+  const upload = page.getByRole('button', { name: 'Play video: The same stretch, close up' });
+  await expect(youtube).toBeVisible();
+  await expect(upload).toBeVisible();
+  await expect(page.locator('figcaption', { hasText: 'Follow along 10 minutes' })).toBeVisible();
+  // Nothing from YouTube loads until the visitor presses play.
+  const ytFrame = page.locator('iframe[src*="youtube"]');
+  await expect(ytFrame).toHaveCount(0);
+  await youtube.scrollIntoViewIfNeeded();
+  await shot(page, 'site-blog-video');
+  await youtube.click();
+  await expect(page.locator('iframe[src^="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]')).toBeVisible();
+  // Starting the uploaded video stops the YouTube one.
+  await upload.click();
+  await expect(page.locator('video[src$=".mp4"]')).toBeVisible();
+  await expect(ytFrame).toHaveCount(0);
+
+  // Clean up: archive and delete the article, then the uploaded clip.
+  await page.goto(`${ADMIN}/website/blog`);
+  await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: 'Archive' }).click();
+  await page.getByLabel('Show archived').check();
+  await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete' }).last().click();
+  await expect(page.getByRole('listitem').filter({ hasText: title })).toHaveCount(0);
+  const auth = { authorization: `Bearer ${await apiToken()}` };
+  const { media } = (await (await fetch(`${API}/api/cms/media?kind=VIDEO`, { headers: auth })).json()) as { media: { id: string; originalName: string | null }[] };
+  for (const m of media.filter((x) => x.originalName === clipName)) {
+    expect((await fetch(`${API}/api/cms/media/${m.id}`, { method: 'DELETE', headers: auth })).status).toBeLessThan(300);
+  }
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
