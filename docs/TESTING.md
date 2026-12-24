@@ -48,9 +48,10 @@ and change content they then restore. Run them against a local or staging databa
 - [ ] Keyboard only: menu, forms, FAQ accordions, gallery lightbox (← → Esc), video play buttons.
 - [ ] Razorpay test payment: success, failure, closing the window (docs in the admin repo: SETUP_RAZORPAY.md §6).
 - [ ] Booking (`/book/<programme>`), Razorpay test mode, on a phone and a desktop:
-  - regular class: choose batch + date before signing in → sign up → the choice is kept → details, health, agreements (one tick), signature (draw *and* type) → pay → "You're booked!" → consent PDF downloads;
+  - regular class: choose batch + date before signing in → sign up → the choice is kept → details, health ("I'm fit and healthy" saves in one tap; "I have something to tell you" opens the list), Agree & sign on one screen (one tick; typed name by default, also try *Draw instead*) → pay; the price shows in the summary box on every step → "You're booked!" → consent PDF downloads;
   - a health condition (even heart/BP with the doctor question left blank) → the booking carries on to payment and is confirmed; the trainer gets a "Health note for the trainer" notification;
   - date of birth under 18 → guardian must co-sign;
+  - stop before paying → the booking shows under *Bookings → Didn't finish* in the admin panel with the step reached;
   - teacher training with a deposit → no certificate or attendance question → pay the deposit → "You're booked!", balance invoice in the account;
   - a full batch shows "Full"; closing the payment window keeps the seat for 15 minutes.
 - [ ] Google sign-in (if configured): new user → mobile step; returning user.

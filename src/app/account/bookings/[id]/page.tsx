@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import BookingHelp from '@/components/booking/BookingHelp';
 import BookingStatusPanel from '@/components/booking/BookingStatusPanel';
 import BookingWizard from '@/components/booking/BookingWizard';
 import { loadForAccount, type AccountInfo } from '@/lib/server/account';
@@ -32,6 +33,7 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
             <BookingStatusPanel initial={data.booking} />
           )}
         </div>
+        <BookingHelp about={`${data.booking.course.name} (${data.booking.bookingNo})`} />
       </div>
     </section>
   );

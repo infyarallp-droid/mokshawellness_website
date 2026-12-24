@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/AuthShell';
 import BookingChooser from '@/components/booking/BookingChooser';
+import BookingHelp from '@/components/booking/BookingHelp';
 import { adminFetch } from '@/lib/server/admin-api';
 import { getSessionToken } from '@/lib/server/session';
 import type { BookingOptions } from '@/lib/booking';
@@ -50,6 +51,7 @@ export default async function BookPage({
         <h1 className="mt-2 text-4xl font-medium leading-tight sm:text-5xl">{options.course.name}</h1>
         {options.course.summary && <p className="mt-3 max-w-xl leading-relaxed text-ink/70">{options.course.summary}</p>}
         <BookingChooser options={options} signedIn={!!session} initial={sp} />
+        <BookingHelp about={options.course.name} />
       </div>
     </section>
   );

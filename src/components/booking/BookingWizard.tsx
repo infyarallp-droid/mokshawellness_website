@@ -21,15 +21,16 @@ import {
 import DocumentUpload from './DocumentUpload';
 import SignaturePad from './SignaturePad';
 
-type Step = 'details' | 'health' | 'training' | 'agreements' | 'sign' | 'pay';
+type Step = 'details' | 'health' | 'training' | 'sign' | 'pay';
 const STEP_TITLE: Record<Step, string> = {
   details: 'Your details',
   health: 'Health',
   training: 'About your practice',
-  agreements: 'Agreements',
-  sign: 'Sign',
+  sign: 'Agree & sign',
   pay: 'Review & pay',
 };
+/** The API names the agreement step separately; on the website it is part of "Agree & sign". */
+const toStep = (s: string): Step => (s === 'agreements' ? 'sign' : (s as Step));
 
 /** Follow-up prompts for some conditions (the answer is optional). */
 const NOTE_HINT: Record<string, string> = {
@@ -53,7 +54,7 @@ export default function BookingWizard({
   const [data, setData] = useState(initial);
   const { booking, form } = data;
   const isTraining = booking.course.category === 'TEACHER_TRAINING';
-  const steps: Step[] = ['details', 'health', ...(isTraining ? (['training'] as Step[]) : []), 'agreements', 'sign', 'pay'];
+  const steps: Step[] = ['details', 'health', ...(isTraining ? (['training'] as Step[]) : []), 'sign', 'pay'];
 
   const allAgreed = (a: BookingAgreements | null) =>
     !!a && a.safety && a.policies && a.conduct && a.final && a.dataProcessing && a.refundPolicy && (!form?.clauses.online.length || !!a.online);
@@ -61,8 +62,7 @@ export default function BookingWizard({
     if (!booking.details) return 'details';
     if (!booking.health) return 'health';
     if (isTraining && !booking.training) return 'training';
-    if (!allAgreed(booking.agreements)) return 'agreements';
-    if (!booking.signed) return 'sign';
+    if (!allAgreed(booking.agreements) || !booking.signed) return 'sign';
     return 'pay';
   };
   const [step, setStep] = useState<Step>(firstOpen);
@@ -89,7 +89,13 @@ export default function BookingWizard({
       <span className="text-ink/70">
         {booking.batch ? `${booking.batch.label} · ` : ''}
         {booking.mode === 'ONLINE' ? 'Online · ' : ''}
-        starts {longDate(booking.startDate)} · booking {booking.bookingNo}
+        {/* A teacher-training group's name already says when it starts. */}
+        {booking.batch?.label.toLowerCase().startsWith('starts') ? '' : `starts ${longDate(booking.startDate)} · `}booking {booking.bookingNo}
+      </span>
+      <span className="mt-2 block border-t border-forest/10 pt-2 font-medium text-forest">
+        {booking.plan.depositPaise
+          ? `${rupees(booking.plan.totalPaise)} in total · ${rupees(booking.plan.depositPaise)} deposit to pay now, the rest invoiced later`
+          : `${rupees(booking.plan.totalPaise)} to pay`}
       </span>
     </div>
   );
@@ -106,7 +112,7 @@ export default function BookingWizard({
       }
       setData(res.data);
       setOfferQuick(false);
-      go(isTraining ? 'training' : 'agreements');
+      go(isTraining ? 'training' : 'sign');
     };
     const d = quick.details;
     return (
@@ -205,8 +211,7 @@ export default function BookingWizard({
         {step === 'details' && <DetailsStep data={data} onSaved={(d) => (setData(d), next())} />}
         {step === 'health' && <HealthStep data={data} onSaved={(d) => (setData(d), next())} onBack={back} />}
         {step === 'training' && <TrainingStep data={data} onSaved={(d) => (setData(d), next())} onDocs={(documents) => setData({ ...data, booking: { ...booking, documents } })} onBack={back} />}
-        {step === 'agreements' && <AgreementsStep data={data} onSaved={(d) => (setData(d), next())} onBack={back} />}
-        {step === 'sign' && <SignStep data={data} accountName={accountName} onSaved={(d) => (setData(d), next())} onBack={back} onJump={go} />}
+        {step === 'sign' && <AgreeSignStep data={data} accountName={accountName} onData={setData} onSaved={(d) => (setData(d), next())} onBack={back} onJump={go} />}
         {step === 'pay' && <PayStep data={data} testMode={testMode} onBack={back} onJump={go} />}
       </div>
     </div>
@@ -334,67 +339,127 @@ function HealthStep({ data, onSaved, onBack }: { data: BookingResponse; onSaved:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasFitOption = form.healthOptions.some((o) => o.key === 'none_fit');
   const ticked = Object.keys(h.flags).filter((k) => h.flags[k] && k !== 'none_fit');
   const highRisk = ticked.some((k) => form.highRiskKeys.includes(k));
+  // Most students are fit: they answer with one tap. The list only opens for "I have something to tell you".
+  const [telling, setTelling] = useState(!hasFitOption || ticked.length > 0 || !!start?.other?.trim());
   const toggle = (key: string, on: boolean) => {
-    const flags = { ...h.flags, [key]: on };
-    if (on && key === 'none_fit') for (const k of Object.keys(flags)) if (k !== 'none_fit') flags[k] = false;
-    if (on && key !== 'none_fit') flags.none_fit = false;
+    const flags = { ...h.flags, [key]: on, none_fit: false };
     const notes = { ...h.notes };
     if (!on) delete notes[key];
     setH({ ...h, flags, notes });
   };
 
+  const submit = async (health: BookingHealth) => {
+    setBusy(true);
+    setError(null);
+    const res = await save(data.booking.id, { health });
+    setBusy(false);
+    if (res.ok) onSaved(res.data);
+    else setError(res.error);
+  };
+
+  const previousNote = previous && !data.booking.health && (
+    <p className="mb-5 rounded-xl bg-sage/40 px-4 py-3 text-sm text-ink/75">
+      {previous.sameWording
+        ? `You last filled this in on ${longDate(previous.signedOn)}. We have kept your answers from then — change anything that is different now.`
+        : `The form has changed since you last filled it in (${longDate(previous.signedOn)}), so please answer again.`}
+    </p>
+  );
+
+  if (!telling) {
+    const choice = 'block w-full rounded-2xl border-2 p-5 text-left transition hover:border-forest/50 disabled:opacity-60';
+    return (
+      <div>
+        {previousNote}
+        <p className="mb-4 font-medium">How is your health right now?</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            className={`${choice} ${h.flags.none_fit ? 'border-forest bg-white' : 'border-forest/15 bg-white/70'}`}
+            disabled={busy}
+            onClick={() => submit({ flags: { none_fit: true } })}
+          >
+            <span className="block text-lg font-medium">{busy ? 'Saving…' : 'I’m fit and healthy'}</span>
+            <span className="mt-1 block text-sm leading-relaxed text-ink/65">No injuries, health conditions or medication to tell you about.</span>
+          </button>
+          <button
+            type="button"
+            className={`${choice} border-forest/15 bg-white/70`}
+            disabled={busy}
+            onClick={() => {
+              setH({ ...h, flags: { ...h.flags, none_fit: false } });
+              setTelling(true);
+            }}
+          >
+            <span className="block text-lg font-medium">I have something to tell you</span>
+            <span className="mt-1 block text-sm leading-relaxed text-ink/65">
+              An injury, a condition, pregnancy, medication… It won’t stop you booking — your trainer will adapt your practice.
+            </span>
+          </button>
+        </div>
+        <ErrorNote message={error} />
+        <div className="mt-8">
+          <button type="button" className="btn-ghost" onClick={onBack}>
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!Object.values(h.flags).some(Boolean) && !h.other?.trim()) {
-          setError('Tick "I am currently fit", or each condition that applies to you.');
+        if (!ticked.length && !h.other?.trim()) {
+          setError('Tick what applies to you, or describe it under "Anything else?".');
           return;
         }
-        setBusy(true);
-        setError(null);
         const notes = Object.fromEntries(Object.entries(h.notes ?? {}).filter(([k, v]) => h.flags[k] && v.trim()));
-        const res = await save(data.booking.id, {
-          health: { flags: Object.fromEntries(Object.entries(h.flags).filter(([, v]) => v)), other: h.other?.trim() || undefined, notes, doctorClearance: highRisk ? h.doctorClearance : undefined },
+        await submit({
+          flags: Object.fromEntries(ticked.map((k) => [k, true])),
+          other: h.other?.trim() || undefined,
+          notes,
+          doctorClearance: highRisk ? h.doctorClearance : undefined,
         });
-        setBusy(false);
-        if (res.ok) onSaved(res.data);
-        else setError(res.error);
       }}
     >
-      {previous && !data.booking.health && (
-        <p className="mb-5 rounded-xl bg-sage/40 px-4 py-3 text-sm text-ink/75">
-          {previous.sameWording
-            ? `You last filled this in on ${longDate(previous.signedOn)}. We have ticked your answers from then — change anything that is different now.`
-            : `The form has changed since you last filled it in (${longDate(previous.signedOn)}), so please answer again.`}
-        </p>
-      )}
+      {previousNote}
       <p className="mb-4 text-sm leading-relaxed text-ink/70">
-        Tick everything that applies. A health condition does not stop you booking: your trainer reads your answers and adapts your practice. They are only shared with your
-        trainers.
+        Tick everything that applies. Your trainer reads your answers and adapts your practice; they are only shared with your trainers.
+        {hasFitOption && (
+          <>
+            {' '}
+            <button type="button" className="font-semibold text-forest underline underline-offset-4" onClick={() => setTelling(false)}>
+              I’m fit and healthy after all
+            </button>
+          </>
+        )}
       </p>
       <fieldset className="space-y-2">
         <legend className="sr-only">Health conditions</legend>
-        {form.healthOptions.map((o) => (
-          <div key={o.key} className={`rounded-xl border px-4 py-3 ${h.flags[o.key] ? 'border-forest/40 bg-white' : 'border-forest/10 bg-white/60'}`}>
-            <label className="flex cursor-pointer items-start gap-3">
-              <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--forest))]" checked={!!h.flags[o.key]} onChange={(e) => toggle(o.key, e.target.checked)} />
-              <span className={o.key === 'none_fit' ? 'font-medium' : ''}>{o.label}</span>
-            </label>
-            {h.flags[o.key] && o.key !== 'none_fit' && (
-              <input
-                className="field mt-3"
-                maxLength={300}
-                placeholder={NOTE_HINT[o.key] ?? 'Anything we should know? (optional)'}
-                value={h.notes?.[o.key] ?? ''}
-                onChange={(e) => setH({ ...h, notes: { ...h.notes, [o.key]: e.target.value } })}
-                aria-label={`Details: ${o.label}`}
-              />
-            )}
-          </div>
-        ))}
+        {form.healthOptions
+          .filter((o) => o.key !== 'none_fit')
+          .map((o) => (
+            <div key={o.key} className={`rounded-xl border px-4 py-3 ${h.flags[o.key] ? 'border-forest/40 bg-white' : 'border-forest/10 bg-white/60'}`}>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--forest))]" checked={!!h.flags[o.key]} onChange={(e) => toggle(o.key, e.target.checked)} />
+                <span>{o.label}</span>
+              </label>
+              {h.flags[o.key] && (
+                <input
+                  className="field mt-3"
+                  maxLength={300}
+                  placeholder={NOTE_HINT[o.key] ?? 'Anything we should know? (optional)'}
+                  value={h.notes?.[o.key] ?? ''}
+                  onChange={(e) => setH({ ...h, notes: { ...h.notes, [o.key]: e.target.value } })}
+                  aria-label={`Details: ${o.label}`}
+                />
+              )}
+            </div>
+          ))}
       </fieldset>
       <div className="mt-5">
         <Field label="Anything else? (optional)">
@@ -493,88 +558,7 @@ function TrainingStep({
   );
 }
 
-// ───────────────────────── Step: agreements ─────────────────────────
-
-function AgreementsStep({ data, onSaved, onBack }: { data: BookingResponse; onSaved: (d: BookingResponse) => void; onBack: () => void }) {
-  const form = data.form!;
-  const online = form.clauses.online.length > 0;
-  const saved = data.booking.agreements;
-  // One tick agrees to everything on this page; each part is still recorded on the signed form.
-  const [agreed, setAgreed] = useState(
-    !!saved && saved.safety && saved.policies && saved.conduct && saved.final && saved.dataProcessing && saved.refundPolicy && (!online || !!saved.online),
-  );
-  const [whatsappOptIn, setWhatsappOptIn] = useState(!!saved?.whatsappOptIn);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const sections: { key: string; title: string; items: string[] }[] = [
-    { key: 'safety', title: 'Consent, safety & personal responsibility', items: form.clauses.safety },
-    { key: 'policies', title: 'Studio policies', items: form.clauses.policies },
-    { key: 'conduct', title: 'Code of conduct — I agree to', items: form.clauses.conduct },
-    ...(online ? [{ key: 'online', title: 'Online classes', items: form.clauses.online }] : []),
-    { key: 'final', title: 'Final acknowledgement', items: form.clauses.final },
-    { key: 'privacy', title: 'Your health information and refunds', items: [form.texts.dataProcessing, form.texts.refundPolicy] },
-  ];
-
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!agreed) return;
-        setBusy(true);
-        setError(null);
-        const agreements: BookingAgreements = {
-          safety: true,
-          policies: true,
-          conduct: true,
-          final: true,
-          ...(online && { online: true }),
-          dataProcessing: true,
-          refundPolicy: true,
-          whatsappOptIn,
-        };
-        const res = await save(data.booking.id, { agreements });
-        setBusy(false);
-        if (res.ok) onSaved(res.data);
-        else setError(res.error);
-      }}
-    >
-      <p className="mb-5 text-sm leading-relaxed text-ink/70">
-        Please read the sections below, then tick once at the bottom to agree. This becomes your signed consent form — you can download a copy once your booking is confirmed.
-      </p>
-      <div className="space-y-4">
-        <div className="space-y-5 rounded-2xl border border-forest/10 bg-white/70 p-5">
-          {sections.map((s) => (
-            <section key={s.key}>
-              <h3 className="font-medium">{s.title}</h3>
-              <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink/75">
-                {s.items.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <p className="text-sm">
-            <Link href="/refund-policy" target="_blank" className="font-semibold text-forest underline underline-offset-4">
-              Read the refund policy
-            </Link>
-          </p>
-        </div>
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-forest/30 bg-white px-4 py-4 font-medium text-forest">
-          <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--forest))]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-          <span>
-            I have read and agree to all of the above
-            {online ? ', including the online class rules' : ''}, the refund policy, and the studio keeping my health answers to share with my trainers.
-          </span>
-        </label>
-        <Check checked={whatsappOptIn} onChange={setWhatsappOptIn} optional>
-          {form.texts.whatsapp}
-        </Check>
-      </div>
-      <ErrorNote message={error} />
-      <Actions busy={busy} label="Continue to sign" onBack={onBack} disabled={!agreed} />
-    </form>
-  );
-}
+// ───────────────────────── Step: agree & sign ─────────────────────────
 
 function Check({ checked, onChange, children, optional }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode; optional?: boolean }) {
   return (
@@ -588,8 +572,6 @@ function Check({ checked, onChange, children, optional }: { checked: boolean; on
   );
 }
 
-// ───────────────────────── Step: sign ─────────────────────────
-
 interface SigState {
   method: 'DRAWN' | 'TYPED';
   name: string;
@@ -598,6 +580,7 @@ interface SigState {
 const sigBody = (s: SigState) => (s.method === 'DRAWN' ? { method: 'DRAWN', name: s.name.trim(), image: s.image } : { method: 'TYPED', name: s.name.trim() });
 const sigReady = (s: SigState) => s.name.trim().length >= 2 && (s.method === 'TYPED' || !!s.image);
 
+/** Typing the name is the default: drawing with a finger on a phone is fiddly. */
 function SignatureInput({ value, onChange, who }: { value: SigState; onChange: (s: SigState) => void; who: string }) {
   return (
     <div className="space-y-4">
@@ -605,7 +588,7 @@ function SignatureInput({ value, onChange, who }: { value: SigState; onChange: (
         <input className="field" required minLength={2} maxLength={80} value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })} />
       </Field>
       <div role="radiogroup" aria-label="How to sign" className="inline-flex rounded-full bg-ink/5 p-1 text-sm">
-        {(['DRAWN', 'TYPED'] as const).map((m) => (
+        {(['TYPED', 'DRAWN'] as const).map((m) => (
           <button
             key={m}
             type="button"
@@ -614,7 +597,7 @@ function SignatureInput({ value, onChange, who }: { value: SigState; onChange: (
             className={`rounded-full px-4 py-1.5 font-semibold transition ${value.method === m ? 'bg-white text-forest shadow-sm' : 'text-ink/60'}`}
             onClick={() => onChange({ ...value, method: m })}
           >
-            {m === 'DRAWN' ? 'Draw signature' : 'Type my name instead'}
+            {m === 'TYPED' ? 'Typed name' : 'Draw instead'}
           </button>
         ))}
       </div>
@@ -627,35 +610,73 @@ function SignatureInput({ value, onChange, who }: { value: SigState; onChange: (
   );
 }
 
-function SignStep({
+function AgreeSignStep({
   data,
   accountName,
+  onData,
   onSaved,
   onBack,
   onJump,
 }: {
   data: BookingResponse;
   accountName: string;
+  onData: (d: BookingResponse) => void;
   onSaved: (d: BookingResponse) => void;
   onBack: () => void;
   onJump: (s: Step) => void;
 }) {
   const { booking } = data;
+  const form = data.form!;
+  const online = form.clauses.online.length > 0;
+  const saved = booking.agreements;
+  const savedAll = !!saved && saved.safety && saved.policies && saved.conduct && saved.final && saved.dataProcessing && saved.refundPolicy && (!online || !!saved.online);
+  // One tick agrees to everything on the form; each part is still recorded on the signed copy.
+  const [agreed, setAgreed] = useState(savedAll);
+  const [whatsappOptIn, setWhatsappOptIn] = useState(!!saved?.whatsappOptIn);
   const minor = !!booking.details && ageOn(booking.details.dob, booking.startDate) < 18;
-  const [student, setStudent] = useState<SigState>({ method: 'DRAWN', name: booking.signed?.name ?? accountName, image: null });
-  const [guardian, setGuardian] = useState<SigState>({ method: 'DRAWN', name: '', image: null });
+  const [student, setStudent] = useState<SigState>({ method: 'TYPED', name: booking.signed?.name ?? accountName, image: null });
+  const [guardian, setGuardian] = useState<SigState>({ method: 'TYPED', name: '', image: null });
   const [relation, setRelation] = useState('');
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = sigReady(student) && (!minor || (sigReady(guardian) && relation.trim().length >= 2 && phone.trim().length >= 10));
+  const ready = agreed && sigReady(student) && (!minor || (sigReady(guardian) && relation.trim().length >= 2 && phone.trim().length >= 10));
+  const sections: { key: string; title: string; items: string[] }[] = [
+    { key: 'safety', title: 'Consent, safety & personal responsibility', items: form.clauses.safety },
+    { key: 'policies', title: 'Studio policies', items: form.clauses.policies },
+    { key: 'conduct', title: 'Code of conduct — I agree to', items: form.clauses.conduct },
+    ...(online ? [{ key: 'online', title: 'Online classes', items: form.clauses.online }] : []),
+    { key: 'final', title: 'Final acknowledgement', items: form.clauses.final },
+    { key: 'privacy', title: 'Your health information and refunds', items: [form.texts.dataProcessing, form.texts.refundPolicy] },
+  ];
 
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
+        if (!ready) return;
         setBusy(true);
         setError(null);
+        // Saving the agreement clears an earlier signature, so only save it when something changed.
+        if (!savedAll || !!saved?.whatsappOptIn !== whatsappOptIn) {
+          const agreements: BookingAgreements = {
+            safety: true,
+            policies: true,
+            conduct: true,
+            final: true,
+            ...(online && { online: true }),
+            dataProcessing: true,
+            refundPolicy: true,
+            whatsappOptIn,
+          };
+          const r = await save(booking.id, { agreements });
+          if (!r.ok) {
+            setBusy(false);
+            setError(r.error);
+            return;
+          }
+          onData(r.data);
+        }
         const res = await accountApi<BookingResponse>(`bookings/${booking.id}/sign`, {
           method: 'POST',
           body: { signature: sigBody(student), ...(minor ? { guardian: { relation: relation.trim(), phone: phone.trim(), signature: sigBody(guardian) } } : {}) },
@@ -664,7 +685,7 @@ function SignStep({
         if (res.ok) onSaved(res.data);
         else {
           setError(res.error);
-          if (res.step && res.step !== 'sign') onJump(res.step as Step);
+          if (res.step && toStep(res.step) !== 'sign') onJump(toStep(res.step));
         }
       }}
     >
@@ -676,10 +697,46 @@ function SignStep({
           </button>
         </p>
       )}
-      <p className="mb-5 text-sm leading-relaxed text-ink/70">
-        By signing you confirm your details and health answers are true, and you agree to the consent form you have just read for {booking.course.name}.
+      <p className="mb-4 text-sm leading-relaxed text-ink/70">
+        Please read the consent form, then tick once and sign below. You can download a copy once your booking is confirmed.
       </p>
-      <SignatureInput value={student} onChange={setStudent} who="Student" />
+      <div tabIndex={0} aria-label="Consent form" className="max-h-[55vh] space-y-5 overflow-y-auto rounded-2xl border border-forest/10 bg-white/70 p-5">
+        {sections.map((s) => (
+          <section key={s.key}>
+            <h3 className="font-medium">{s.title}</h3>
+            <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-relaxed text-ink/75">
+              {s.items.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <p className="text-sm">
+          <Link href="/refund-policy" target="_blank" className="font-semibold text-forest underline underline-offset-4">
+            Read the refund policy
+          </Link>
+        </p>
+      </div>
+      <div className="mt-4 space-y-3">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-forest/30 bg-white px-4 py-4 font-medium text-forest">
+          <input type="checkbox" className="mt-1 h-4 w-4 accent-[rgb(var(--forest))]" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          <span>
+            I have read and agree to all of the above
+            {online ? ', including the online class rules' : ''}, the refund policy, and the studio keeping my health answers to share with my trainers.
+          </span>
+        </label>
+        <Check checked={whatsappOptIn} onChange={setWhatsappOptIn} optional>
+          {form.texts.whatsapp}
+        </Check>
+      </div>
+
+      <div className="mt-8">
+        <h3 className="text-lg font-medium">Your signature</h3>
+        <p className="mb-4 mt-1 text-sm leading-relaxed text-ink/70">
+          By signing you confirm your details and health answers are true, and you agree to the consent form above for {booking.course.name}.
+        </p>
+        <SignatureInput value={student} onChange={setStudent} who="Student" />
+      </div>
       {minor && (
         <div className="mt-8 rounded-2xl bg-sand/40 p-5">
           <h3 className="text-lg font-medium">Parent or guardian</h3>
@@ -696,7 +753,7 @@ function SignStep({
         </div>
       )}
       <ErrorNote message={error} />
-      <Actions busy={busy} label="Sign the form" onBack={onBack} disabled={!ready} />
+      <Actions busy={busy} label="Agree and sign" onBack={onBack} disabled={!ready} />
     </form>
   );
 }
@@ -723,7 +780,7 @@ function PayStep({ data, testMode, onBack, onJump }: { data: BookingResponse; te
     if (!res.ok) {
       setBusy(false);
       setError({ message: res.error, code: res.code });
-      if (res.step) onJump(res.step as Step);
+      if (res.step) onJump(toStep(res.step));
       return;
     }
     if (!ready) {
