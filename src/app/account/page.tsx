@@ -3,6 +3,18 @@ import Link from 'next/link';
 import AccountNav from '@/components/account/AccountNav';
 import { getSite, rupees } from '@/lib/content';
 import { loadForAccount, type AccountInfo } from '@/lib/server/account';
+import { AdminApiError } from '@/lib/server/admin-api';
+import { longDate, STATUS_LABEL, type BookingView } from '@/lib/booking';
+
+/** Online bookings; empty if the admin API is older than the booking feature. */
+async function loadBookings(): Promise<BookingView[]> {
+  try {
+    return (await loadForAccount<{ bookings: BookingView[] }>('/api/account/bookings', '/account')).bookings;
+  } catch (err) {
+    if (err instanceof AdminApiError) return [];
+    throw err; // includes the sign-in redirect
+  }
+}
 
 export const metadata: Metadata = { title: 'My account', robots: { index: false } };
 
@@ -81,14 +93,16 @@ function Panel({ title, children, action }: { title: string; children: React.Rea
 }
 
 export default async function AccountPage() {
-  const [info, dash, site] = await Promise.all([
+  const [info, dash, site, bookings] = await Promise.all([
     loadForAccount<AccountInfo>('/api/account', '/account'),
     loadForAccount<Dashboard>('/api/account/dashboard', '/account'),
     getSite(),
+    loadBookings(),
   ]);
   const payOnline = info.payments.enabled;
   const due = dash.invoices.filter((i) => ['UNPAID', 'PARTIAL'].includes(i.status) && Number(i.balancePaise) > 0);
-  const onlinePlans = site.programmes.flatMap((p) => p.onlinePlans.map((pl) => ({ ...pl, course: p.name })));
+  const onlinePlans = site.programmes.flatMap((p) => p.onlinePlans.map((pl) => ({ ...pl, course: p.name, slug: p.slug })));
+  const recentBookings = bookings.slice(0, 6);
 
   return (
     <div className="container-page space-y-8 py-10 sm:py-14">
@@ -145,6 +159,35 @@ export default async function AccountPage() {
             ))}
           </ul>
         </div>
+      )}
+
+      {recentBookings.length > 0 && (
+        <Panel title="My bookings">
+          <ul className="divide-y divide-forest/10">
+            {recentBookings.map((b) => {
+              const s = STATUS_LABEL[b.status];
+              const unfinished = b.status === 'DRAFT' || b.status === 'PAYMENT_PENDING';
+              return (
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span>
+                    <span className="block font-medium">
+                      {b.course.name} · {b.plan.title}
+                    </span>
+                    <span className="text-sm text-ink/60">
+                      {b.batch ? `${b.batch.label} · ` : ''}starts {longDate(b.startDate)} · {b.bookingNo}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <Pill label={s.label} cls={s.cls} />
+                    <Link href={`/account/bookings/${b.id}`} className={unfinished ? 'btn-primary !px-4 !py-2' : 'text-sm font-semibold text-forest underline underline-offset-4'}>
+                      {unfinished ? 'Continue' : 'View'}
+                    </Link>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
       )}
 
       {dash.linked && (
@@ -311,8 +354,8 @@ export default async function AccountPage() {
                 </span>
                 <span className="flex items-center justify-between">
                   <span className="font-display text-xl">{rupees(pl.pricePaise)}</span>
-                  <Link href={`/checkout?plan=${pl.id}`} className="btn-primary !px-4 !py-2">
-                    Join
+                  <Link href={pl.slug ? `/book/${pl.slug}?plan=${pl.id}` : `/checkout?plan=${pl.id}`} className="btn-primary !px-4 !py-2">
+                    Book
                   </Link>
                 </span>
               </li>

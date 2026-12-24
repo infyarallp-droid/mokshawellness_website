@@ -1,10 +1,15 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import VideoPlayer from '@/components/VideoPlayer';
+import { videoSourceOf, type VideoSource } from '@/lib/video';
 
 // Renders the Markdown that staff write in the admin panel's blog editor. Only the
 // formatting its toolbar offers is supported: headings, paragraphs, bold, italic,
-// links, bulleted/numbered lists, quotes, images and dividers. Output is built from
-// React elements (never raw HTML), and only safe link/image addresses are kept.
+// links, bulleted/numbered lists, quotes, images, videos and dividers. Output is built
+// from React elements (never raw HTML), and only safe link/image addresses are kept.
+//
+// A video uses the photo syntax on its own line — `![caption](address)` — where the
+// address is a YouTube/Vimeo link or an uploaded MP4/WebM/MOV file.
 
 type Block =
   | { type: 'h'; level: 2 | 3 | 4; text: string }
@@ -12,6 +17,7 @@ type Block =
   | { type: 'quote'; text: string }
   | { type: 'ul' | 'ol'; items: string[] }
   | { type: 'img'; alt: string; src: string }
+  | { type: 'video'; caption: string; src: string; source: VideoSource }
   | { type: 'hr' };
 
 const safeHref = (url: string) => (/^(https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i.test(url) ? url : null);
@@ -49,7 +55,9 @@ function parse(md: string): Block[] {
     if (image) {
       flush();
       const src = safeSrc(image[2]);
-      if (src) blocks.push({ type: 'img', alt: image[1], src });
+      const video = src ? videoSourceOf(src) : null;
+      if (src && video) blocks.push({ type: 'video', caption: image[1].trim(), src, source: video });
+      else if (src) blocks.push({ type: 'img', alt: image[1], src });
       continue;
     }
     if (trimmed.startsWith('>')) {
@@ -150,6 +158,14 @@ export default function Markdown({ source }: { source: string }) {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={b.src} alt={b.alt} loading="lazy" decoding="async" className="w-full rounded-2xl bg-sage" />
                 {b.alt && <figcaption className="mt-2 text-center text-sm text-ink/55">{b.alt}</figcaption>}
+              </figure>
+            );
+          case 'video':
+            return (
+              <figure key={i} className="my-8">
+                {/* Click to play: nothing loads from YouTube/Vimeo until the visitor presses play. */}
+                <VideoPlayer id={`article-video-${i}`} source={b.source} url={b.src} title={b.caption || 'Video'} />
+                {b.caption && <figcaption className="mt-2 text-center text-sm text-ink/55">{b.caption}</figcaption>}
               </figure>
             );
           case 'hr':

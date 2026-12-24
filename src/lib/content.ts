@@ -92,6 +92,8 @@ export interface BlogPost extends BlogPostCard {
 
 interface SitePayload {
   preview: boolean;
+  /** Online payment is set up on the API, so plans can be booked (older API versions do not send this). */
+  onlineBooking?: boolean;
   /** Visible blog articles (older API versions do not send this). */
   blogCount?: number;
   taxPercent: number;
@@ -190,6 +192,9 @@ function merge<T extends object>(defaults: T, data: Record<string, unknown> | nu
 /** All website content for this request (deduplicated across components). */
 export const getSite = cache(async (): Promise<Site> => {
   const data = await fetchSite(await isPreview());
+  // Without online payment, "Book" would lead to a dead end: show "Ask about schedule & fees" instead.
+  // (Older APIs do not send the flag; they always had payments when they listed plans.)
+  const canBook = data?.onlineBooking ?? true;
   const programmes: SiteProgramme[] = data
     ? data.programmes.map((p) => ({
         id: p.id,
@@ -201,7 +206,7 @@ export const getSite = cache(async (): Promise<Site> => {
         summary: p.summary ?? '',
         forWhom: p.forWhom ?? '',
         imageUrl: p.imageUrl,
-        onlinePlans: p.onlinePlans,
+        onlinePlans: canBook ? p.onlinePlans : [],
       }))
     : fallbackProgrammes();
 

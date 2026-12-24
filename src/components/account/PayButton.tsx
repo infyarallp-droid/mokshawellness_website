@@ -2,23 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void; on: (event: string, cb: (r: { error?: { description?: string } }) => void) => void };
-  }
-}
-
-function loadCheckout(): Promise<boolean> {
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const s = document.createElement('script');
-    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    s.onload = () => resolve(true);
-    s.onerror = () => resolve(false);
-    document.body.appendChild(s);
-  });
-}
+import { loadCheckout, openCheckout } from '@/lib/checkout';
 
 /**
  * Starts Razorpay Checkout for an order created on the server. The amount is
@@ -61,34 +45,19 @@ export default function PayButton({
         return;
       }
       if (!res.ok) throw new Error(json.error ?? 'Could not start the payment. Please try again.');
-      if (!ready || !window.Razorpay) throw new Error('The payment window could not load. Check your connection or disable content blockers, then try again.');
+      if (!ready) throw new Error('The payment window could not load. Check your connection or disable content blockers, then try again.');
 
-      const { order, checkout } = json;
-      const rzp = new window.Razorpay({
-        key: checkout.keyId,
-        order_id: order.gatewayOrderId,
-        amount: Number(order.amountPaise),
-        currency: order.currency,
-        name: 'Moksha Wellness',
-        description: order.description,
-        image: `${window.location.origin}/logo-mark.png?v=2025-2`,
-        prefill: { name: checkout.name, contact: `+91${checkout.mobile}`, email: checkout.email ?? undefined },
-        notes: { order: order.id },
-        theme: { color: '#093a18' },
-        handler: async (r: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
-          // Verified on the server (signature + Razorpay's own record) before the status page shows "paid".
-          await fetch('/api/account/payments/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(r) }).catch(() => undefined);
-          router.push(`/payment/${order.id}`);
+      openCheckout({
+        order: json.order,
+        checkout: json.checkout,
+        // Verified on the server (signature + Razorpay's own record) before the status page shows "paid".
+        onPaid: (orderId) => router.push(`/payment/${orderId}`),
+        onClosed: () => {
+          setBusy(false);
+          setError('Payment window closed. No money was taken unless you completed the payment — you can try again.');
         },
-        modal: {
-          ondismiss: () => {
-            setBusy(false);
-            setError('Payment window closed. No money was taken unless you completed the payment — you can try again.');
-          },
-        },
+        onFailed: setError,
       });
-      rzp.on('payment.failed', (r) => setError(r.error?.description ? `Payment failed: ${r.error.description}. You can try again.` : 'Payment failed. You can try again.'));
-      rzp.open();
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);

@@ -21,6 +21,11 @@ const ALLOWED = [
   /^receipts\/[0-9a-f-]{36}\/pdf$/,
   /^payments\/(order|verify)$/,
   /^payments\/orders\/[A-Za-z0-9_-]{5,60}$/,
+  // Online bookings
+  /^bookings$/,
+  /^bookings\/[0-9a-f-]{36}$/,
+  /^bookings\/[0-9a-f-]{36}\/(sign|pay|cancel|reply|offer|documents|consent-pdf)$/,
+  /^bookings\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}$/,
 ];
 
 async function forward(request: Request, ctx: { params: Promise<{ path: string[] }> }) {

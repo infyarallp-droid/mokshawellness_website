@@ -11,15 +11,59 @@ interface Order {
   id: string;
   amountPaise: string;
   description: string;
-  status: 'CREATED' | 'ATTEMPTED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'NEEDS_REVIEW';
+  status: 'CREATED' | 'ATTEMPTED' | 'PAID' | 'FAILED' | 'EXPIRED' | 'NEEDS_REVIEW' | 'ON_HOLD' | 'REFUNDED';
   failureReason: string | null;
-  purpose: 'INVOICE' | 'PLAN';
+  purpose: 'INVOICE' | 'PLAN' | 'BOOKING';
+  /** Online bookings (older API versions do not send it). */
+  bookingId?: string | null;
   paidAt: string | null;
 }
 
 export default async function PaymentStatusPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { order } = await loadForAccount<{ order: Order }>(`/api/account/payments/orders/${encodeURIComponent(id)}`, `/payment/${id}`);
+  const bookingHref = order.bookingId ? `/account/bookings/${order.bookingId}` : null;
+
+  if (order.status === 'PAID' && bookingHref) {
+    return (
+      <AuthShell title="You're booked!" subtitle={`${rupees(order.amountPaise)} · ${order.description}`}>
+        <div className="mb-6 grid h-16 w-16 place-items-center rounded-full bg-brand/15 text-3xl text-forest" aria-hidden="true">
+          ✓
+        </div>
+        <p className="leading-relaxed text-ink/75">Payment received and your place is confirmed. Your receipt and signed consent form are ready.</p>
+        <Link href={bookingHref} className="btn-primary mt-6 w-full">
+          See my booking
+        </Link>
+      </AuthShell>
+    );
+  }
+
+  if (order.status === 'ON_HOLD') {
+    return (
+      <AuthShell title="Payment received" subtitle={`${rupees(order.amountPaise)} · ${order.description}`}>
+        <div className="mb-6 grid h-16 w-16 place-items-center rounded-full bg-sky-100 text-3xl text-sky-800" aria-hidden="true">
+          ✓
+        </div>
+        <p className="leading-relaxed text-ink/75">
+          Your seat is held. The studio will check your booking — usually within 2 working days — and then confirm your place. If it can&apos;t be confirmed, you get a full refund.
+        </p>
+        <Link href={bookingHref ?? '/account'} className="btn-primary mt-6 w-full">
+          See my booking
+        </Link>
+      </AuthShell>
+    );
+  }
+
+  if (order.status === 'REFUNDED') {
+    return (
+      <AuthShell title="Payment refunded" subtitle={`${rupees(order.amountPaise)} · ${order.description}`}>
+        <p className="leading-relaxed text-ink/75">This payment has been refunded in full to the account you paid from. It usually arrives within 5–7 working days.</p>
+        <Link href={bookingHref ?? '/account'} className="btn-primary mt-6 w-full">
+          {bookingHref ? 'See my booking' : 'Go to my account'}
+        </Link>
+      </AuthShell>
+    );
+  }
 
   if (order.status === 'PAID') {
     return (

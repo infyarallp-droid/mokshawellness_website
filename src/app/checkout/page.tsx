@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import AuthShell from '@/components/auth/AuthShell';
 import PayButton from '@/components/account/PayButton';
 import { getSite, rupees } from '@/lib/content';
@@ -16,6 +17,12 @@ const addDays = (iso: string, n: number) => {
 
 export default async function CheckoutPage({ searchParams }: { searchParams: Promise<{ invoice?: string; plan?: string }> }) {
   const sp = await searchParams;
+  // Joining a plan now goes through the booking form (batch, details, health, consent).
+  // Old links to /checkout?plan=… land there with the plan already chosen.
+  if (!sp.invoice && sp.plan) {
+    const programme = (await getSite()).programmes.find((p) => p.onlinePlans.some((pl) => pl.id === sp.plan));
+    if (programme?.slug) redirect(`/book/${programme.slug}?plan=${encodeURIComponent(sp.plan)}`);
+  }
   const returnTo = `/checkout?${sp.invoice ? `invoice=${encodeURIComponent(sp.invoice)}` : `plan=${encodeURIComponent(sp.plan ?? '')}`}`;
   const info = await loadForAccount<AccountInfo>('/api/account', returnTo);
 
@@ -112,7 +119,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function TestModeNote() {
   return (
     <p className="mb-5 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900">
-      <strong>Test mode:</strong> no real money is charged. Use Razorpay test cards or the test UPI id <code>success@razorpay</code>.
+      <strong>Test mode:</strong> no real money is charged. In the payment window choose <strong>Netbanking</strong>, pick any bank and press <strong>Success</strong>. Don&apos;t scan the QR code with a real UPI app.
     </p>
   );
 }

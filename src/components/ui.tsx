@@ -81,11 +81,11 @@ export function ProgrammeCard({ programme, index = 0 }: { programme: Programme &
                 <span className="flex items-center gap-3">
                   <span className="font-semibold text-forest">{rupees(p.pricePaise)}</span>
                   <Link
-                    href={`/checkout?plan=${p.id}`}
+                    href={`/book/${programme.slug}?plan=${p.id}`}
                     className="rounded-full bg-forest px-3 py-1 text-xs font-semibold text-cream transition hover:bg-brand"
-                    aria-label={`Join ${programme.name}, ${p.title}, online`}
+                    aria-label={`Book ${programme.name}, ${p.title}`}
                   >
-                    Join online
+                    Book
                   </Link>
                 </span>
               </li>

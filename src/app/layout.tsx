@@ -6,6 +6,7 @@ import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import ContactButtons from '@/components/ContactButtons';
 import ChatWidget from '@/components/ChatWidget';
+import FloatingShortcuts from '@/components/FloatingShortcuts';
 import { PreviewBanner } from '@/components/ui';
 import { buildNav, site } from '@/content/site';
 import { getSite, whatsappHref } from '@/lib/content';
@@ -75,19 +76,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {children}
         </main>
         <Footer settings={settings} nav={nav} policies={policies} />
-        <ContactButtons
-          links={{
-            whatsapp: whatsappHref(settings.whatsapp),
-            instagram: settings.instagram,
-            facebook: settings.facebook,
-            youtube: settings.youtube,
-            google: settings.mapsUrl,
-            website: settings.website,
-          }}
-        />
-        {s.chatbotAvailable && bot.status !== 'off' && (
-          <ChatWidget botName={bot.botName || 'Moksha Assistant'} greeting={bot.greeting} suggestions={bot.suggestions} />
-        )}
+        <FloatingShortcuts>
+          <ContactButtons
+            links={{
+              whatsapp: whatsappHref(settings.whatsapp),
+              instagram: settings.instagram,
+              facebook: settings.facebook,
+              youtube: settings.youtube,
+              google: settings.mapsUrl,
+              website: settings.website,
+            }}
+          />
+          {s.chatbotAvailable && bot.status !== 'off' && (
+            <ChatWidget botName={bot.botName || 'Moksha Assistant'} greeting={bot.greeting} suggestions={bot.suggestions} />
+          )}
+        </FloatingShortcuts>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       </body>
     </html>
