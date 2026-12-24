@@ -24,7 +24,7 @@ const ALLOWED = [
   // Online bookings
   /^bookings$/,
   /^bookings\/[0-9a-f-]{36}$/,
-  /^bookings\/[0-9a-f-]{36}\/(sign|pay|cancel|reply|offer|documents|consent-pdf)$/,
+  /^bookings\/[0-9a-f-]{36}\/(sign|pay|cancel|reply|offer|documents|consent-pdf|discount)$/,
   /^bookings\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}$/,
 ];
 

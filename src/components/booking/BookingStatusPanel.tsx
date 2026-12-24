@@ -34,6 +34,7 @@ export default function BookingStatusPanel({ initial }: { initial: BookingView }
       {b.batch && <Row label={batchWord(b.course.category)} value={batchText(b.batch)} />}
       <Row label="Starts" value={longDate(b.startDate)} />
       {b.mode === 'ONLINE' && <Row label="Where" value="Online" />}
+      {b.discount && <Row label="Discount code" value={`${b.discount.code} (${b.discount.label})`} />}
       {b.amountDuePaise && <Row label={b.isDeposit ? 'Deposit paid' : 'Paid'} value={rupees(b.amountDuePaise)} />}
       {b.isDeposit && b.feePaise && b.amountDuePaise && <Row label="Balance" value={`${rupees(Number(b.feePaise) - Number(b.amountDuePaise))} (invoiced)`} />}
     </dl>

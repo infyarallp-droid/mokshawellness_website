@@ -54,5 +54,6 @@ and change content they then restore. Run them against a local or staging databa
   - stop before paying → the booking shows under *Bookings → Didn't finish* in the admin panel with the step reached;
   - teacher training with a deposit → no certificate or attendance question → pay the deposit → "You're booked!", balance invoice in the account;
   - a full batch shows "Full"; closing the payment window keeps the seat for 15 minutes.
+  - discount code (make one in the admin panel under *Money → Discount Codes*): on *Review & pay* tap *Have a discount code?* → a wrong code says it isn't valid → a real code (any case) shows the discount line and the lower *Pay* amount, and the summary box names the code → *Remove* restores the full price → pay with the code → the invoice in the admin panel shows the full price, the discount line and the code.
 - [ ] Google sign-in (if configured): new user → mobile step; returning user.
 - [ ] Preview from the admin panel shows drafts with the yellow bar; *Exit preview* returns to live content.

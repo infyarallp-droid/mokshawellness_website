@@ -54,6 +54,27 @@ export interface BookingDocument {
   createdAt: string;
 }
 
+export interface BookingPrice {
+  fullPaise: string;
+  offPaise: string;
+  totalPaise: string;
+  depositPaise: string | null;
+  dueNowPaise: string;
+}
+
+/** What a booking costs after any discount code (the plan price if the studio's server is older). */
+export function priceOf(b: Pick<BookingView, 'price' | 'plan'>): BookingPrice {
+  return (
+    b.price ?? {
+      fullPaise: b.plan.totalPaise,
+      offPaise: '0',
+      totalPaise: b.plan.totalPaise,
+      depositPaise: b.plan.depositPaise,
+      dueNowPaise: b.plan.depositPaise ?? b.plan.totalPaise,
+    }
+  );
+}
+
 export interface BookingView {
   id: string;
   bookingNo: string;
@@ -64,6 +85,9 @@ export interface BookingView {
   batch: BookingBatch | null;
   startDate: string;
   endDate: string;
+  /** After any discount code: the fee in total, how much the code takes off and what Pay charges now. */
+  price?: BookingPrice;
+  discount?: { code: string; label: string } | null;
   feePaise: string | null;
   amountDuePaise: string | null;
   isDeposit: boolean;

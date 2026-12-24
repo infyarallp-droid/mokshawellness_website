@@ -10,6 +10,7 @@ import {
   batchText,
   batchWord,
   longDate,
+  priceOf,
   rupees,
   type BookingAgreements,
   type BookingDetails,
@@ -17,6 +18,7 @@ import {
   type BookingHealth,
   type BookingResponse,
   type BookingTraining,
+  type BookingView,
 } from '@/lib/booking';
 import DocumentUpload from './DocumentUpload';
 import SignaturePad from './SignaturePad';
@@ -53,6 +55,7 @@ export default function BookingWizard({
 }) {
   const [data, setData] = useState(initial);
   const { booking, form } = data;
+  const price = priceOf(booking);
   const isTraining = booking.course.category === 'TEACHER_TRAINING';
   const steps: Step[] = ['details', 'health', ...(isTraining ? (['training'] as Step[]) : []), 'sign', 'pay'];
 
@@ -93,9 +96,10 @@ export default function BookingWizard({
         {booking.batch?.label.toLowerCase().startsWith('starts') ? '' : `starts ${longDate(booking.startDate)} · `}booking {booking.bookingNo}
       </span>
       <span className="mt-2 block border-t border-forest/10 pt-2 font-medium text-forest">
-        {booking.plan.depositPaise
-          ? `${rupees(booking.plan.totalPaise)} in total · ${rupees(booking.plan.depositPaise)} deposit to pay now, the rest invoiced later`
-          : `${rupees(booking.plan.totalPaise)} to pay`}
+        {price.depositPaise
+          ? `${rupees(price.totalPaise)} in total · ${rupees(price.depositPaise)} deposit to pay now, the rest invoiced later`
+          : `${rupees(price.totalPaise)} to pay`}
+        {booking.discount && <span className="font-normal text-ink/70"> · code {booking.discount.code} ({booking.discount.label})</span>}
       </span>
     </div>
   );
@@ -212,7 +216,7 @@ export default function BookingWizard({
         {step === 'health' && <HealthStep data={data} onSaved={(d) => (setData(d), next())} onBack={back} />}
         {step === 'training' && <TrainingStep data={data} onSaved={(d) => (setData(d), next())} onDocs={(documents) => setData({ ...data, booking: { ...booking, documents } })} onBack={back} />}
         {step === 'sign' && <AgreeSignStep data={data} accountName={accountName} onData={setData} onSaved={(d) => (setData(d), next())} onBack={back} onJump={go} />}
-        {step === 'pay' && <PayStep data={data} testMode={testMode} onBack={back} onJump={go} />}
+        {step === 'pay' && <PayStep data={data} testMode={testMode} onBack={back} onJump={go} onData={setData} />}
       </div>
     </div>
   );
@@ -760,13 +764,26 @@ function AgreeSignStep({
 
 // ───────────────────────── Step: review & pay ─────────────────────────
 
-function PayStep({ data, testMode, onBack, onJump }: { data: BookingResponse; testMode: boolean; onBack: () => void; onJump: (s: Step) => void }) {
+function PayStep({
+  data,
+  testMode,
+  onBack,
+  onJump,
+  onData,
+}: {
+  data: BookingResponse;
+  testMode: boolean;
+  onBack: () => void;
+  onJump: (s: Step) => void;
+  onData: (d: BookingResponse) => void;
+}) {
   const router = useRouter();
   const { booking, form } = data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
-  const deposit = booking.plan.depositPaise;
-  const due = deposit ?? booking.plan.totalPaise;
+  const price = priceOf(booking);
+  const deposit = price.depositPaise;
+  const due = price.dueNowPaise;
   // Only a course flagged as needing a certificate is checked after paying (none today); everything else is confirmed on payment.
   const review = booking.course.requiresCertificate;
 
@@ -781,6 +798,11 @@ function PayStep({ data, testMode, onBack, onJump }: { data: BookingResponse; te
       setBusy(false);
       setError({ message: res.error, code: res.code });
       if (res.step) onJump(toStep(res.step));
+      // A code that ended or was used up was taken off: show the new price before they pay again.
+      if (res.code === 'DISCOUNT_INVALID') {
+        const fresh = await accountApi<BookingResponse>(`bookings/${booking.id}`);
+        if (fresh.ok) onData(fresh.data);
+      }
       return;
     }
     if (!ready) {
@@ -817,13 +839,18 @@ function PayStep({ data, testMode, onBack, onJump }: { data: BookingResponse; te
         {booking.batch && <Row label={batchWord(booking.course.category)} value={batchText(booking.batch)} />}
         <Row label="Starts" value={longDate(booking.startDate)} />
         {booking.mode === 'ONLINE' && <Row label="Where" value="Online — the class link appears in your account" />}
-        <Row label="Fee" value={rupees(booking.plan.totalPaise)} />
-        {deposit && <Row label="Balance (invoiced, due a week before the start)" value={rupees(Number(booking.plan.totalPaise) - Number(deposit))} />}
+        <Row label="Fee" value={rupees(price.fullPaise)} />
+        {booking.discount && Number(price.offPaise) > 0 && (
+          <Row label={`Discount: ${booking.discount.code} (${booking.discount.label})`} value={`−${rupees(price.offPaise)}`} />
+        )}
+        {booking.discount && deposit && <Row label="Fee after discount" value={rupees(price.totalPaise)} />}
+        {deposit && <Row label="Balance (invoiced, due a week before the start)" value={rupees(Number(price.totalPaise) - Number(deposit))} />}
         <div className="flex justify-between border-t border-forest/10 pt-3 text-base">
           <dt className="font-semibold">{deposit ? 'Deposit to pay now' : 'To pay now'}</dt>
           <dd className="font-display text-2xl text-forest">{rupees(due)}</dd>
         </div>
       </dl>
+      <DiscountCode booking={booking} onData={(d) => (setError(null), onData(d))} />
       {review && (
         <p className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm leading-relaxed text-sky-900">
           After you pay, the studio checks your certificate — usually within 2 working days — and then confirms your place. If
@@ -854,6 +881,87 @@ function PayStep({ data, testMode, onBack, onJump }: { data: BookingResponse; te
         <p className="flex items-center gap-2 text-xs text-ink/50">Secure payment by Razorpay · UPI, cards, netbanking</p>
       </div>
     </div>
+  );
+}
+
+/** "Have a discount code?" on the pay step: the price above updates as soon as a code is accepted. */
+function DiscountCode({ booking, onData }: { booking: BookingView; onData: (d: BookingResponse) => void }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const send = async (method: 'POST' | 'DELETE') => {
+    setBusy(true);
+    setError(null);
+    const res = await accountApi<BookingResponse>(`bookings/${booking.id}/discount`, method === 'POST' ? { method, body: { code } } : { method });
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    setCode('');
+    setOpen(false);
+    onData(res.data);
+  };
+
+  if (booking.discount) {
+    return (
+      <div className="mt-5">
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-sage px-4 py-3 text-sm text-forest">
+          <span>
+            Code <strong className="tracking-wide">{booking.discount.code}</strong> applied: {booking.discount.label}
+          </span>
+          <button type="button" className="text-ink/60 underline hover:text-ink" onClick={() => send('DELETE')} disabled={busy}>
+            {busy ? 'Removing…' : 'Remove'}
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-clay">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" className="mt-5 text-sm font-medium text-forest underline underline-offset-4" onClick={() => setOpen(true)}>
+        Have a discount code?
+      </button>
+    );
+  }
+  return (
+    <form
+      className="mt-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (code.trim()) send('POST');
+      }}
+    >
+      <label htmlFor="discount-code" className="text-sm font-medium text-ink">
+        Discount code
+      </label>
+      <div className="mt-1.5 flex gap-2">
+        <input
+          id="discount-code"
+          className="field flex-1 uppercase tracking-wide"
+          value={code}
+          maxLength={20}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          autoFocus
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="e.g. NEWYEAR20"
+        />
+        <button type="submit" className="btn-ghost shrink-0" disabled={busy || !code.trim()}>
+          {busy ? 'Checking…' : 'Apply'}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-clay">
+          {error}
+        </p>
+      )}
+    </form>
   );
 }
 
