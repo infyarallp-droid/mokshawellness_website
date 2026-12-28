@@ -3,7 +3,9 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Programme } from '@/content/programmes';
 import { site } from '@/content/site';
+import { offerName, offerUntil, type PlanOffer } from '@/lib/booking';
 import { rupees, type OnlinePlan } from '@/lib/content';
+import { TagIcon } from './booking/Price';
 import { LotusMark } from './Logo';
 import heroLogo from '@/assets/brand/logo-yoga-pilates.png';
 import Reveal from './Reveal';
@@ -11,7 +13,7 @@ import Reveal from './Reveal';
 /** Layered sunrise circles with the Moksha Wellness "Yoga & Pilates" logo, used in the home hero. */
 export function HeroArt() {
   return (
-    <div aria-hidden="true" className="relative mx-auto aspect-square w-full max-w-[30rem]">
+    <div aria-hidden="true" className="relative mx-auto aspect-square w-full max-w-[16rem] sm:max-w-[30rem]">
       <div className="absolute inset-[6%] animate-breathe rounded-full bg-gradient-to-b from-sand to-sage" />
       <div className="absolute inset-[18%] animate-breathe rounded-full bg-gradient-to-b from-clay/15 to-brand/20 [animation-delay:-3s]" />
       <div className="absolute inset-[22%] rounded-full bg-cream/90 shadow-[0_30px_80px_-20px_rgb(var(--forest)/0.35)]" />
@@ -56,8 +58,19 @@ const MODE_STYLE: Record<string, string> = {
   'Studio & Online': 'bg-brand/15 text-forest',
 };
 
-export function ProgrammeCard({ programme, index = 0 }: { programme: Programme & { onlinePlans?: OnlinePlan[] }; index?: number }) {
+export function ProgrammeCard({
+  programme,
+  index = 0,
+  shownOffer,
+}: {
+  programme: Programme & { onlinePlans?: OnlinePlan[] };
+  index?: number;
+  /** The code the page already explains in its offer banner or bar: the card then leaves out its note. */
+  shownOffer?: string | null;
+}) {
   const plans = programme.onlinePlans ?? [];
+  // Codes the studio advertises on the website (usually one): the price shows with it, and booking adds it automatically.
+  const offers = [...new Map(plans.flatMap((p) => (p.offer ? [[p.offer.code, p.offer] as const] : []))).values()] as PlanOffer[];
   return (
     <Reveal delay={Math.min(index, 5) * 70} className="h-full">
       <article
@@ -69,6 +82,12 @@ export function ProgrammeCard({ programme, index = 0 }: { programme: Programme &
           <span className={`rounded-full px-3 py-1 ${programme.mode ? MODE_STYLE[programme.mode] : 'border border-forest/15 text-ink/60'}`}>
             {programme.mode ?? 'Ask us about format'}
           </span>
+          {offers[0] && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-clay px-3 py-1 text-cream">
+              <TagIcon className="h-3.5 w-3.5" />
+              {offerName(offers[0])}
+            </span>
+          )}
         </div>
         <h3 className="mt-5 text-2xl font-medium leading-snug">{programme.name}</h3>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-ink/75">{programme.summary}</p>
@@ -79,10 +98,23 @@ export function ProgrammeCard({ programme, index = 0 }: { programme: Programme &
               <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
                 <span className="text-ink/70">{p.title}</span>
                 <span className="flex items-center gap-3">
-                  <span className="font-semibold text-forest">{rupees(p.pricePaise)}</span>
+                  {p.offer ? (
+                    <span className="flex flex-wrap items-baseline justify-end gap-x-1.5">
+                      <s className="text-xs text-ink/40 decoration-clay/60">
+                        <span className="sr-only">Usual price </span>
+                        {rupees(p.pricePaise)}
+                      </s>
+                      <span className="font-semibold text-forest">
+                        <span className="sr-only">now </span>
+                        {rupees(Number(p.pricePaise) - Number(p.offer.offPaise))}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-forest">{rupees(p.pricePaise)}</span>
+                  )}
                   <Link
                     href={`/book/${programme.slug}?plan=${p.id}`}
-                    className="rounded-full bg-forest px-3 py-1 text-xs font-semibold text-cream transition hover:bg-brand"
+                    className="inline-flex min-h-10 items-center rounded-full bg-forest px-4 text-sm font-semibold text-cream transition hover:bg-brand sm:min-h-0 sm:px-3 sm:py-1 sm:text-xs"
                     aria-label={`Book ${programme.name}, ${p.title}`}
                   >
                     Book
@@ -92,10 +124,23 @@ export function ProgrammeCard({ programme, index = 0 }: { programme: Programme &
             ))}
           </ul>
         )}
+        {offers
+          .filter((o) => o.code !== shownOffer)
+          .map((o) => (
+            <p key={o.code} className="mt-3 flex items-start gap-2 rounded-xl bg-clay/5 px-3 py-2 text-xs leading-relaxed text-clay">
+              <TagIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {o.title && <strong>{o.title}: </strong>}
+                <strong>{o.label}</strong> with code <strong className="tracking-wide">{o.code}</strong>
+                {o.endsOn ? ` · ${offerUntil(o.endsOn)}` : ''}
+                {o.newStudentsOnly ? ' · for new students' : ''}. Added for you when you book.
+              </span>
+            </p>
+          ))}
         <div className="mt-auto pt-6">
           <Link
             href={`/contact?interest=${programme.slug}#enquire`}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-forest transition group-hover:gap-2.5"
+            className="-my-2.5 inline-flex items-center gap-1.5 py-2.5 text-sm font-semibold text-forest transition group-hover:gap-2.5"
           >
             Ask about schedule &amp; fees <span aria-hidden="true">→</span>
           </Link>
@@ -114,7 +159,7 @@ export function CtaBand({ title, children }: { title: string; children: ReactNod
           <div className="relative max-w-2xl">
             <h2 className="text-3xl font-medium leading-tight text-cream sm:text-5xl">{title}</h2>
             <div className="mt-5 text-lg leading-relaxed text-cream/75">{children}</div>
-            <div className="mt-9 flex flex-wrap gap-3">
+            <div className="mt-9 grid gap-3 sm:flex sm:flex-wrap">
               <Link href="/contact#enquire" className="btn-light">
                 Send an enquiry
               </Link>
@@ -133,14 +178,14 @@ export function Faq({ items }: { items: { q: string; a: string }[] }) {
   return (
     <div className="divide-y divide-forest/10 border-y border-forest/10">
       {items.map((item) => (
-        <details key={item.q} className="group py-5">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg font-display text-xl text-forest [&::-webkit-details-marker]:hidden">
+        <details key={item.q} className="group">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-5 font-display text-xl text-forest [&::-webkit-details-marker]:hidden">
             {item.q}
             <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-forest/20 text-lg transition group-open:rotate-45">
               +
             </span>
           </summary>
-          <p className="mt-3 max-w-3xl leading-relaxed text-ink/75">{item.a}</p>
+          <p className="-mt-2 max-w-3xl pb-5 leading-relaxed text-ink/75">{item.a}</p>
         </details>
       ))}
     </div>

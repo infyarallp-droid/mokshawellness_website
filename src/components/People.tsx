@@ -20,14 +20,14 @@ export function TeamCard({ member, index = 0, detailed = false }: { member: Team
   return (
     <Reveal delay={Math.min(index, 5) * 70} className="h-full">
       <article id={member.slug} className="group flex h-full scroll-mt-28 flex-col overflow-hidden rounded-3xl border border-forest/10 bg-white/70 transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_60px_-28px_rgb(var(--forest)/0.45)]">
-        <div className="relative aspect-[4/5] overflow-hidden bg-sage">
+        <div className="relative aspect-[5/4] overflow-hidden bg-sage sm:aspect-[4/5]">
           {member.photoUrl ? (
             <Image
               src={member.photoUrl}
               alt={`Portrait of ${member.name}`}
               fill
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              className="object-cover transition duration-700 group-hover:scale-[1.03]"
+              className="object-cover object-[center_30%] transition duration-700 group-hover:scale-[1.03]"
             />
           ) : (
             <Initials name={member.name} />
@@ -46,7 +46,7 @@ export function TeamCard({ member, index = 0, detailed = false }: { member: Team
           )}
           {detailed && member.bio && (
             <details className="group/bio mt-4">
-              <summary className="cursor-pointer list-none text-sm font-semibold text-forest [&::-webkit-details-marker]:hidden">
+              <summary className="-my-2.5 cursor-pointer list-none py-2.5 text-sm font-semibold text-forest [&::-webkit-details-marker]:hidden">
                 <span className="group-open/bio:hidden">Read full biography →</span>
                 <span className="hidden group-open/bio:inline">Hide biography</span>
               </summary>

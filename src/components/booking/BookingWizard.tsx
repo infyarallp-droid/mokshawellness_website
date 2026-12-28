@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { loadCheckout, openCheckout, type CheckoutInfo, type ServerOrder } from '@/lib/checkout';
 import {
   accountApi,
@@ -12,15 +12,20 @@ import {
   longDate,
   priceOf,
   rupees,
+  offerUntil,
+  savingOf,
+  sharedNoteKey,
   type BookingAgreements,
   type BookingDetails,
   type BookingDocument,
   type BookingHealth,
   type BookingResponse,
   type BookingTraining,
+  type BookingOffer,
   type BookingView,
 } from '@/lib/booking';
 import DocumentUpload from './DocumentUpload';
+import { CheckIcon, PriceNow, SaveBadge, TagIcon, Was } from './Price';
 import SignaturePad from './SignaturePad';
 
 type Step = 'details' | 'health' | 'training' | 'sign' | 'pay';
@@ -86,21 +91,33 @@ export default function BookingWizard({
 
   const summary = (
     <div className="rounded-2xl bg-sand/50 px-5 py-4 text-sm leading-relaxed">
-      <span className="block font-medium text-ink">
-        {booking.course.name} · {booking.plan.title}
-      </span>
-      <span className="text-ink/70">
-        {booking.batch ? `${booking.batch.label} · ` : ''}
-        {booking.mode === 'ONLINE' ? 'Online · ' : ''}
-        {/* A teacher-training group's name already says when it starts. */}
-        {booking.batch?.label.toLowerCase().startsWith('starts') ? '' : `starts ${longDate(booking.startDate)} · `}booking {booking.bookingNo}
-      </span>
-      <span className="mt-2 block border-t border-forest/10 pt-2 font-medium text-forest">
-        {price.depositPaise
-          ? `${rupees(price.totalPaise)} in total · ${rupees(price.depositPaise)} deposit to pay now, the rest invoiced later`
-          : `${rupees(price.totalPaise)} to pay`}
-        {booking.discount && <span className="font-normal text-ink/70"> · code {booking.discount.code} ({booking.discount.label})</span>}
-      </span>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-60">
+          <span className="block font-medium text-ink">
+            {booking.course.name} · {booking.plan.title}
+          </span>
+          <span className="text-ink/70">
+            {booking.batch ? `${booking.batch.label} · ` : ''}
+            {booking.mode === 'ONLINE' ? 'Online · ' : ''}
+            {/* A teacher-training group's name already says when it starts. */}
+            {booking.batch?.label.toLowerCase().startsWith('starts') ? '' : `starts ${longDate(booking.startDate)} · `}booking {booking.bookingNo}
+          </span>
+        </div>
+        <div className="shrink-0 sm:text-right">
+          <PriceNow price={price} />
+          <span className="mt-1 block text-xs text-ink/60">
+            {price.depositPaise ? `${rupees(price.depositPaise)} deposit now · the rest invoiced later` : 'in total'}
+          </span>
+        </div>
+      </div>
+      {booking.discount && savingOf(price) && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-forest/10 pt-3 text-ink/70">
+          <SaveBadge price={price} />
+          <span>
+            with code <strong className="tracking-wide text-ink">{booking.discount.code}</strong>
+          </span>
+        </div>
+      )}
     </div>
   );
 
@@ -782,6 +799,7 @@ function PayStep({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const price = priceOf(booking);
+  const saving = booking.discount ? savingOf(price) : null;
   const deposit = price.depositPaise;
   const due = price.dueNowPaise;
   // Only a course flagged as needing a certificate is checked after paying (none today); everything else is confirmed on payment.
@@ -839,18 +857,72 @@ function PayStep({
         {booking.batch && <Row label={batchWord(booking.course.category)} value={batchText(booking.batch)} />}
         <Row label="Starts" value={longDate(booking.startDate)} />
         {booking.mode === 'ONLINE' && <Row label="Where" value="Online — the class link appears in your account" />}
-        <Row label="Fee" value={rupees(price.fullPaise)} />
-        {booking.discount && Number(price.offPaise) > 0 && (
-          <Row label={`Discount: ${booking.discount.code} (${booking.discount.label})`} value={`−${rupees(price.offPaise)}`} />
-        )}
-        {booking.discount && deposit && <Row label="Fee after discount" value={rupees(price.totalPaise)} />}
-        {deposit && <Row label="Balance (invoiced, due a week before the start)" value={rupees(Number(price.totalPaise) - Number(deposit))} />}
-        <div className="flex justify-between border-t border-forest/10 pt-3 text-base">
-          <dt className="font-semibold">{deposit ? 'Deposit to pay now' : 'To pay now'}</dt>
-          <dd className="font-display text-2xl text-forest">{rupees(due)}</dd>
-        </div>
       </dl>
-      <DiscountCode booking={booking} onData={(d) => (setError(null), onData(d))} />
+
+      <section aria-labelledby="price-heading" className="mt-6 overflow-hidden rounded-2xl border border-forest/10 bg-white">
+        <div className="space-y-4 p-4 sm:p-5">
+          <h3 id="price-heading" className="font-sans text-xs font-semibold uppercase tracking-[0.18em] text-ink/50">
+            Price
+          </h3>
+          <div className="flex items-start justify-between gap-6 text-sm">
+            <span className="text-ink/75">
+              {deposit ? 'Course fee' : 'Fee'}
+              <span className="block text-xs text-ink/50">{booking.plan.title}</span>
+            </span>
+            <span className="text-base text-ink">{rupees(price.fullPaise)}</span>
+          </div>
+          <DiscountCodes booking={booking} offers={data.offers} offPaise={saving?.offPaise ?? 0} onData={(d) => (setError(null), onData(d))} />
+        </div>
+
+        <div className="space-y-3 border-t border-dashed border-forest/15 bg-cream/70 p-4 text-sm sm:p-5">
+          {deposit && (
+            <>
+              {saving && (
+                <div className="flex items-baseline justify-between gap-6">
+                  <span className="text-ink/75">Fee after discount</span>
+                  <span className="flex items-baseline gap-2">
+                    <Was paise={price.fullPaise} />
+                    <span className="text-ink">{rupees(price.totalPaise)}</span>
+                  </span>
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-6">
+                <span className="text-ink/75">
+                  Balance
+                  <span className="block text-xs text-ink/50">Invoiced, due a week before the start</span>
+                </span>
+                <span className="flex items-baseline gap-2">
+                  {saving && <Was paise={Number(price.fullPaise) - Number(deposit)} />}
+                  <span className="text-ink">{rupees(Number(price.totalPaise) - Number(deposit))}</span>
+                </span>
+              </div>
+            </>
+          )}
+          <div className={`flex flex-wrap items-end justify-between gap-x-4 gap-y-1 ${deposit ? 'border-t border-forest/10 pt-3' : ''}`}>
+            <span className="whitespace-nowrap text-base font-semibold text-ink">{deposit ? 'Deposit to pay now' : 'To pay now'}</span>
+            <span className="ml-auto flex items-baseline gap-2">
+              {saving && !deposit && <Was paise={price.fullPaise} className="text-base" />}
+              <span className="font-display text-3xl leading-none text-forest">
+                {saving && !deposit && <span className="sr-only">now </span>}
+                {rupees(due)}
+              </span>
+            </span>
+          </div>
+          {saving && (
+            <div role="status" className="flex animate-pop items-center gap-3 rounded-xl bg-brand/10 px-4 py-3 text-forest">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-cream">
+                <CheckIcon className="h-4 w-4" />
+              </span>
+              <p className="leading-snug">
+                <strong>You save {rupees(saving.offPaise)}</strong>
+                {saving.percent > 0 ? ` — ${saving.percent}% off the usual price.` : ' on this booking.'}
+                {deposit && <span className="block text-forest/80">It comes off your balance; the deposit stays the same.</span>}
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
       {review && (
         <p className="mt-5 rounded-xl bg-sky-50 px-4 py-3 text-sm leading-relaxed text-sky-900">
           After you pay, the studio checks your certificate — usually within 2 working days — and then confirms your place. If
@@ -858,8 +930,19 @@ function PayStep({
         </p>
       )}
       <p className="mt-5 text-sm text-ink/60">We hold your seat for {form?.holdMinutes ?? 15} minutes while you pay.</p>
-      <button type="button" className="btn-primary mt-5 w-full !py-4 text-base" onClick={pay} disabled={busy}>
-        {busy ? 'Opening secure payment…' : `Pay ${rupees(due)}`}
+      <button type="button" className="btn-primary mt-5 w-full !py-4 text-base" onClick={pay} disabled={busy} aria-label={busy ? undefined : `Pay ${rupees(due)}`}>
+        {busy ? (
+          'Opening secure payment…'
+        ) : (
+          <>
+            Pay {rupees(due)}
+            {saving && !deposit && (
+              <s className="font-normal text-cream/60 decoration-cream/60" aria-hidden="true">
+                {rupees(price.fullPaise)}
+              </s>
+            )}
+          </>
+        )}
       </button>
       {error && (
         <div role="alert" className="mt-4 rounded-xl bg-clay/10 px-4 py-3 text-sm text-clay">
@@ -884,84 +967,228 @@ function PayStep({
   );
 }
 
-/** "Have a discount code?" on the pay step: the price above updates as soon as a code is accepted. */
-function DiscountCode({ booking, onData }: { booking: BookingView; onData: (d: BookingResponse) => void }) {
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const noSubscribe = () => () => undefined;
+/** Why a share link's code wasn't added when this booking started (saved by the booking page), if it wasn't. */
+function useSharedNote(bookingId: string): { code: string; message: string } | null {
+  const raw = useSyncExternalStore(
+    noSubscribe,
+    () => {
+      try {
+        return sessionStorage.getItem(sharedNoteKey(bookingId));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  try {
+    const note = raw ? (JSON.parse(raw) as { code?: unknown; message?: unknown }) : null;
+    return note && typeof note.code === 'string' && typeof note.message === 'string' ? { code: note.code, message: note.message } : null;
+  } catch {
+    return null;
+  }
+}
 
-  const send = async (method: 'POST' | 'DELETE') => {
-    setBusy(true);
+/**
+ * Discount codes in the price card. One code per booking: the best one is already on (the studio's system picks it),
+ * and the list shows every other choice with what it saves, or why it can't be used, so the student can swap.
+ * A code can still be typed. The totals below update as soon as a code goes on.
+ */
+function DiscountCodes({
+  booking,
+  offers,
+  offPaise,
+  onData,
+}: {
+  booking: BookingView;
+  offers: BookingOffer[] | null | undefined;
+  offPaise: number;
+  onData: (d: BookingResponse) => void;
+}) {
+  const [typing, setTyping] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const note = useSharedNote(booking.id);
+
+  // An older server sends no list: show the code on the booking on its own.
+  const rows: BookingOffer[] =
+    offers ??
+    (booking.discount
+      ? [{ ...booking.discount, title: null, endsOn: null, newStudentsOnly: false, offPaise: String(offPaise), why: null, fromLink: false, best: true, applied: true }]
+      : []);
+  const best = rows.find((o) => o.best);
+  const applied = rows.find((o) => o.applied);
+  const missing = best && !best.applied ? Number(best.offPaise) - Number(applied?.offPaise ?? 0) : 0;
+
+  const apply = async (value: string, which: string) => {
+    setBusy(which);
     setError(null);
-    const res = await accountApi<BookingResponse>(`bookings/${booking.id}/discount`, method === 'POST' ? { method, body: { code } } : { method });
-    setBusy(false);
+    const res = await accountApi<BookingResponse>(`bookings/${booking.id}/discount`, { method: 'POST', body: { code: value } });
+    setBusy(null);
     if (!res.ok) return setError(res.error);
+    try {
+      sessionStorage.removeItem(sharedNoteKey(booking.id)); // the student has chosen for themselves now
+    } catch {
+      // Storage blocked: nothing was saved either.
+    }
     setCode('');
-    setOpen(false);
+    setTyping(false);
     onData(res.data);
   };
 
-  if (booking.discount) {
-    return (
-      <div className="mt-5">
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-sage px-4 py-3 text-sm text-forest">
-          <span>
-            Code <strong className="tracking-wide">{booking.discount.code}</strong> applied: {booking.discount.label}
-          </span>
-          <button type="button" className="text-ink/60 underline hover:text-ink" onClick={() => send('DELETE')} disabled={busy}>
-            {busy ? 'Removing…' : 'Remove'}
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="mt-2 text-sm text-clay">
-            {error}
-          </p>
-        )}
-      </div>
-    );
-  }
-  if (!open) {
-    return (
-      <button type="button" className="mt-5 text-sm font-medium text-forest underline underline-offset-4" onClick={() => setOpen(true)}>
-        Have a discount code?
-      </button>
-    );
-  }
-  return (
+  const errorNote = error && (
+    <p id="discount-error" role="alert" className="mt-2 text-sm text-clay">
+      {error}
+    </p>
+  );
+
+  const typedForm = (
     <form
-      className="mt-5"
+      className="rounded-xl border border-forest/10 bg-sand/30 p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (code.trim()) send('POST');
+        if (code.trim()) apply(code, 'typed');
       }}
     >
-      <label htmlFor="discount-code" className="text-sm font-medium text-ink">
-        Discount code
-      </label>
-      <div className="mt-1.5 flex gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="discount-code" className="flex items-center gap-2 text-sm font-medium text-ink">
+          <TagIcon className="h-4 w-4 text-forest" />
+          Discount code
+        </label>
+        <button
+          type="button"
+          className="text-xs text-ink/50 underline underline-offset-2 hover:text-ink"
+          onClick={() => (setTyping(false), setError(null), setCode(''))}
+        >
+          Cancel
+        </button>
+      </div>
+      <div className="mt-2 flex gap-2">
         <input
           id="discount-code"
-          className="field flex-1 uppercase tracking-wide"
+          className={`field flex-1 font-semibold uppercase tracking-wider placeholder:font-normal placeholder:normal-case placeholder:tracking-normal ${error ? '!border-clay/50' : ''}`}
           value={code}
           maxLength={20}
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
           autoFocus
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="e.g. NEWYEAR20"
+          aria-invalid={!!error}
+          aria-describedby={error ? 'discount-error' : undefined}
+          onChange={(e) => (setCode(e.target.value.toUpperCase()), setError(null))}
+          placeholder="Enter your code"
         />
-        <button type="submit" className="btn-ghost shrink-0" disabled={busy || !code.trim()}>
-          {busy ? 'Checking…' : 'Apply'}
+        <button type="submit" className="btn-ghost shrink-0 bg-white" disabled={!!busy || !code.trim()}>
+          {busy === 'typed' ? 'Checking…' : 'Apply'}
         </button>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-clay">
-          {error}
+    </form>
+  );
+
+  // Nothing to choose from: just the place to type a code.
+  if (!rows.length) {
+    return (
+      <div>
+        {note && <p className="mb-2 text-sm leading-relaxed text-ink/60">{note.message}.</p>}
+        {typing ? (
+          typedForm
+        ) : (
+          <button
+            type="button"
+            className="group flex w-full items-center gap-3 rounded-xl border border-dashed border-forest/20 px-4 py-3 text-left text-sm transition hover:border-forest/40 hover:bg-sage/30"
+            onClick={() => setTyping(true)}
+          >
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sand/70 text-forest">
+              <TagIcon />
+            </span>
+            <span className="flex-1 font-medium text-forest">Have a discount code?</span>
+            <span className="text-xs font-semibold text-ink/45 group-hover:text-forest">Add code</span>
+          </button>
+        )}
+        {errorNote}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Why the share link's code isn't listed (it was used before, for example). */}
+      {note && !rows.some((o) => o.code === note.code) && <p className="mb-2 text-sm leading-relaxed text-ink/60">{note.message}.</p>}
+      <div className="mb-2 flex items-start gap-2">
+        <TagIcon className="mt-0.5 h-4 w-4 shrink-0 text-forest" />
+        <p className="text-sm font-medium text-ink">
+          {rows.length > 1 ? 'Offers for you' : 'Offer'}
+          {rows.length > 1 && <span className="block text-xs font-normal text-ink/50">The best one is added for you. Tap Apply to use another.</span>}
+        </p>
+      </div>
+      <ul className="space-y-2" aria-label="Discount codes">
+        {rows.map((o) => (
+          <OfferRow key={o.code} offer={o} busy={busy} onApply={() => apply(o.code, o.code)} />
+        ))}
+      </ul>
+      {best && !best.applied && missing > 0 && (
+        <p className="mt-2 text-sm text-clay">
+          You&apos;d save {rupees(missing)} more with {best.code}.
         </p>
       )}
-    </form>
+      <div className="mt-3">
+        {typing ? (
+          typedForm
+        ) : (
+          <button type="button" className="py-1 text-sm font-medium text-forest underline decoration-forest/30 underline-offset-4 hover:decoration-forest" onClick={() => setTyping(true)}>
+            Have another code?
+          </button>
+        )}
+      </div>
+      {errorNote}
+    </div>
+  );
+}
+
+/** One code in the list: what it saves and Apply, or Applied; greyed with the reason when it can't be used. */
+function OfferRow({ offer: o, busy, onApply }: { offer: BookingOffer; busy: string | null; onApply: () => void }) {
+  const usable = o.offPaise != null;
+  const details = [o.title, o.label, usable && o.endsOn && offerUntil(o.endsOn), usable && o.newStudentsOnly && 'for new students'].filter(Boolean).join(' · ');
+  return (
+    <li
+      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition ${
+        o.applied ? 'animate-pop border-brand/45 bg-sage/60' : usable ? 'border-forest/10 bg-white' : 'border-dashed border-forest/10 bg-sand/20'
+      }`}
+    >
+      <span
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${o.applied ? 'bg-brand/15 text-forest' : usable ? 'bg-sand/70 text-forest' : 'bg-sand/40 text-ink/30'}`}
+      >
+        {o.applied ? <CheckIcon /> : <TagIcon />}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
+          <span className={`font-semibold uppercase tracking-wider ${usable ? 'text-forest' : 'text-ink/45'}`}>{o.code}</span>
+          {o.best && <span className="rounded-full bg-brand/15 px-2 py-0.5 text-[0.7rem] font-semibold text-forest">Best</span>}
+          {o.fromLink && <span className="rounded-full bg-sand px-2 py-0.5 text-[0.7rem] font-semibold text-ink/70">From your link</span>}
+        </p>
+        <p className={`mt-0.5 text-xs leading-relaxed ${usable ? 'text-ink/60' : 'text-ink/45'}`}>{details}</p>
+        {!usable && o.why && <p className="text-xs font-medium text-clay/90">{o.why}</p>}
+      </div>
+      {usable && (
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className="font-semibold text-brand">−{rupees(o.offPaise!)}</span>
+          {o.applied ? (
+            <span className="text-xs font-semibold text-forest">Applied</span>
+          ) : (
+            <button
+              type="button"
+              onClick={onApply}
+              disabled={!!busy}
+              aria-label={`Apply ${o.code}`}
+              className="min-h-8 rounded-full border border-forest/20 bg-white px-3.5 text-xs font-semibold text-forest transition hover:border-forest/40 hover:bg-sage/40 disabled:opacity-60"
+            >
+              {busy === o.code ? 'Applying…' : 'Apply'}
+            </button>
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 

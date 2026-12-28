@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminFetch, clientIpFrom } from '@/lib/server/admin-api';
 import { errorResponse, isSameOrigin, jsonError, readJson } from '@/lib/server/request';
 import { clearSession, getSessionToken } from '@/lib/server/session';
+import { getSharedCode } from '@/lib/server/share-code';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -43,6 +44,8 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
       session,
       clientIp: clientIpFrom(request.headers),
       userAgent: request.headers.get('user-agent'),
+      // Booking replies list the share link's code among the offers (and Pay can fall back to it).
+      shareCode: path.startsWith('bookings') ? await getSharedCode() : null,
     });
     if (res.status === 401) {
       await clearSession();

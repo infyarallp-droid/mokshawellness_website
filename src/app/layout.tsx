@@ -2,11 +2,13 @@ import type { Metadata, Viewport } from 'next';
 import { DM_Sans, Fraunces } from 'next/font/google';
 import type { ReactNode } from 'react';
 import AnnouncementBar from '@/components/AnnouncementBar';
+import OfferStrip from '@/components/offer/OfferStrip';
 import Footer from '@/components/Footer';
 import Header from '@/components/Header';
 import ContactButtons from '@/components/ContactButtons';
 import ChatWidget from '@/components/ChatWidget';
 import FloatingShortcuts from '@/components/FloatingShortcuts';
+import ShareCodeNote from '@/components/ShareCodeNote';
 import { PreviewBanner } from '@/components/ui';
 import { buildNav, site } from '@/content/site';
 import { getSite, whatsappHref } from '@/lib/content';
@@ -70,12 +72,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           Skip to content
         </a>
         {s.preview && <PreviewBanner />}
+        {s.featuredOffer && <OfferStrip offer={s.featuredOffer} />}
         <AnnouncementBar items={s.announcements} />
         <Header nav={nav} />
         <main id="main" className="flex-1">
           {children}
         </main>
         <Footer settings={settings} nav={nav} policies={policies} />
+        {/* A share link (?code=FRIEND10) is remembered for the visitor's next booking. */}
+        {s.canBook && <ShareCodeNote />}
         <FloatingShortcuts>
           <ContactButtons
             links={{

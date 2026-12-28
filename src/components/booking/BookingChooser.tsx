@@ -2,8 +2,23 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
-import { accountApi, addDaysISO, batchSchedule, batchText, longDate, meetingDates, rupees, weekdayOf, type BookingOptions, type BookingResponse } from '@/lib/booking';
+import { useEffect, useState } from 'react';
+import {
+  accountApi,
+  addDaysISO,
+  batchSchedule,
+  batchText,
+  longDate,
+  meetingDates,
+  offerName,
+  offerUntil,
+  rupees,
+  sharedNoteKey,
+  weekdayOf,
+  type BookingOptions,
+  type BookingResponse,
+} from '@/lib/booking';
+import { TagIcon, Was } from './Price';
 
 /** Step 1: plan, studio/online, batch and start date. Works before sign-in; the choice survives signing in. */
 export default function BookingChooser({
@@ -46,6 +61,24 @@ export default function BookingChooser({
     (!needsBatch || batch) && !startDate && 'a start date',
   ].filter(Boolean) as string[];
   const plan = plans.find((p) => p.id === planId);
+  // An advertised code for the chosen plan (or, before choosing, the first plan that has one).
+  const offer = plan ? plan.offer : plans.find((p) => p.offer)?.offer;
+  // Before a plan is chosen there is no single price to quote, so say which plans the offer is for.
+  const offerPlans = offer && !plan ? plans.filter((p) => p.offer?.code === offer.code) : [];
+  const offerScope = !offerPlans.length
+    ? ''
+    : offerPlans.length === plans.length
+      ? ' any plan'
+      : ` the ${offerPlans.map((p) => p.title).join(' and ')} plan${offerPlans.length > 1 ? 's' : ''}`;
+  // A code from a share link that this browser remembers. The plans above are already priced with it when it takes
+  // off more than the website's offer; it is sent with the booking, where who may use it is checked.
+  const shared = options.sharedCode ?? null;
+  const yours = !!shared?.usable && offer?.code === shared.code;
+
+  // A remembered code that has ended or is used up is forgotten.
+  useEffect(() => {
+    if (shared && !shared.keep) fetch('/api/code', { method: 'DELETE' }).catch(() => undefined);
+  }, [shared]);
 
   const query = new URLSearchParams({ ...(planId && { plan: planId }), ...(batchId && { batch: batchId }), ...(date && { date }), ...(mode && { mode }) }).toString();
 
@@ -58,10 +91,25 @@ export default function BookingChooser({
     setError(null);
     const res = await accountApi<BookingResponse>('bookings', {
       method: 'POST',
-      body: { coursePlanId: planId, classTimingId: batch?.id ?? null, startDate: fixedStart ? null : date, mode: course.mode === 'BOTH' ? mode : null },
+      body: {
+        coursePlanId: planId,
+        classTimingId: batch?.id ?? null,
+        startDate: fixedStart ? null : date,
+        mode: course.mode === 'BOTH' ? mode : null,
+        ...(shared?.usable && { discountCode: shared.code }),
+      },
     });
     if (res.ok) {
-      router.push(`/account/bookings/${res.data.booking.id}`);
+      const id = res.data.booking.id;
+      const outcome = res.data.sharedCode;
+      if (outcome && !outcome.keep) await fetch('/api/code', { method: 'DELETE' }).catch(() => undefined);
+      // Why the code wasn't added (for example it was already used) is shown on the pay step.
+      try {
+        if (outcome?.message) sessionStorage.setItem(sharedNoteKey(id), JSON.stringify({ code: outcome.code, message: outcome.message }));
+      } catch {
+        // Storage blocked: the pay step simply doesn't say why.
+      }
+      router.push(`/account/bookings/${id}`);
       return;
     }
     if (res.status === 401) {
@@ -93,13 +141,30 @@ export default function BookingChooser({
               checked={planId === p.id}
               onChange={() => setPlanId(p.id)}
               title={p.title}
-              aside={<span className="font-display text-xl text-forest">{rupees(p.totalPaise)}</span>}
+              aside={
+                p.offer ? (
+                  <span className="flex flex-col items-end leading-tight">
+                    <Was paise={p.totalPaise} className="text-sm" />
+                    <span className="font-display text-xl text-forest">
+                      <span className="sr-only">now </span>
+                      {rupees(p.offer.totalPaise)}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="font-display text-xl text-forest">{rupees(p.totalPaise)}</span>
+                )
+              }
               detail={
-                p.depositPaise
-                  ? `Book with a ${rupees(p.depositPaise)} deposit · balance ${rupees(Number(p.totalPaise) - Number(p.depositPaise))} due before the start`
-                  : Number(p.taxPaise) > 0
-                    ? `Includes ${rupees(p.taxPaise)} tax`
-                    : undefined
+                [
+                  p.offer && `${offerName(p.offer)} with ${p.offer.code}${p.offer.newStudentsOnly ? ' (new students)' : ''}`,
+                  p.depositPaise
+                    ? `Book with a ${rupees(p.depositPaise)} deposit · balance ${rupees(Number(p.offer?.totalPaise ?? p.totalPaise) - Number(p.depositPaise))} due before the start`
+                    : Number(p.taxPaise) > 0
+                      ? `Includes ${rupees(p.taxPaise)} tax`
+                      : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
               }
             />
           ))}
@@ -183,6 +248,61 @@ export default function BookingChooser({
           Next: a few details, a short health questionnaire and the consent form (about 5 minutes), then payment.
           {course.requiresCertificate ? ' Keep a photo or PDF of your teacher training certificate ready.' : ''}
         </p>
+        {shared && !shared.usable && shared.note && (
+          <p className="mb-3 flex items-start gap-2 px-1 text-sm leading-relaxed text-ink/60">
+            <TagIcon className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{shared.note}.</span>
+          </p>
+        )}
+        {shared?.usable && !offer && (
+          <p className="mb-3 flex items-start gap-2 px-1 text-sm leading-relaxed text-ink/60">
+            <TagIcon className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Your code {shared.code} can&apos;t be used for {plan ? 'this plan' : 'these plans'}.
+            </span>
+          </p>
+        )}
+        {offer ? (
+          <p className="mb-4 flex items-start gap-2 rounded-xl bg-clay/5 px-3 py-2.5 text-sm leading-relaxed text-clay">
+            <TagIcon className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              {yours ? (
+                <>
+                  Your code <strong className="tracking-wide">{offer.code}</strong>:{' '}
+                  <strong>
+                    {offer.label}
+                    {offerScope}
+                  </strong>
+                </>
+              ) : (
+                <>
+                  {offer.title && <strong>{offer.title}: </strong>}
+                  <strong>
+                    {offer.label}
+                    {offerScope}
+                  </strong>{' '}
+                  with code <strong className="tracking-wide">{offer.code}</strong>
+                </>
+              )}
+              {offer.endsOn ? ` (${offerUntil(offer.endsOn)})` : ''} — it&apos;s added for you
+              {plan && (
+                <>
+                  , so you pay <strong>{rupees(offer.totalPaise)}</strong>
+                  {plan.depositPaise ? ' in total' : ''}
+                </>
+              )}
+              .{offer.newStudentsOnly ? ' For students joining for the first time.' : ''}
+              {shared?.usable && !yours && ` It takes off more than your code ${shared.code}.`}
+            </span>
+          </p>
+        ) : (
+          options.discountCodes && (
+            <p className="mb-4 flex items-start gap-2 rounded-xl bg-sage/50 px-3 py-2.5 text-sm leading-relaxed text-forest">
+              <TagIcon className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>Have a discount code? Add it on the last step, before you pay — you&apos;ll see the new price straight away.</span>
+            </p>
+          )
+        )}
         <button type="button" className="btn-primary w-full !py-4 text-base" disabled={!ready || busy} onClick={submit}>
           {busy ? 'Starting your booking…' : signedIn ? 'Continue' : 'Sign in to continue'}
         </button>

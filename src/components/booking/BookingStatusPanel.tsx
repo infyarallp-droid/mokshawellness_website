@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { accountApi, batchText, batchWord, longDate, rupees, STATUS_LABEL, type BookingResponse, type BookingView } from '@/lib/booking';
+import { accountApi, batchText, batchWord, longDate, priceOf, rupees, savingOf, STATUS_LABEL, type BookingResponse, type BookingView } from '@/lib/booking';
 import DocumentUpload from './DocumentUpload';
+import { SavedNote, Was } from './Price';
 
 const REASON: Record<string, string> = { CERTIFICATE: 'your certificate', HEALTH: 'your health answers' };
 
@@ -28,16 +29,30 @@ export default function BookingStatusPanel({ initial }: { initial: BookingView }
     } else setError(res.error);
   };
 
+  const price = priceOf(b);
+  const saving = b.discount ? savingOf(price) : null;
   const facts = (
-    <dl className="mt-5 space-y-2 text-sm">
-      <Row label="Class" value={`${b.course.name} — ${b.plan.title}`} />
-      {b.batch && <Row label={batchWord(b.course.category)} value={batchText(b.batch)} />}
-      <Row label="Starts" value={longDate(b.startDate)} />
-      {b.mode === 'ONLINE' && <Row label="Where" value="Online" />}
-      {b.discount && <Row label="Discount code" value={`${b.discount.code} (${b.discount.label})`} />}
-      {b.amountDuePaise && <Row label={b.isDeposit ? 'Deposit paid' : 'Paid'} value={rupees(b.amountDuePaise)} />}
-      {b.isDeposit && b.feePaise && b.amountDuePaise && <Row label="Balance" value={`${rupees(Number(b.feePaise) - Number(b.amountDuePaise))} (invoiced)`} />}
-    </dl>
+    <>
+      <dl className="mt-5 space-y-2 text-sm">
+        <Row label="Class" value={`${b.course.name} — ${b.plan.title}`} />
+        {b.batch && <Row label={batchWord(b.course.category)} value={batchText(b.batch)} />}
+        <Row label="Starts" value={longDate(b.startDate)} />
+        {b.mode === 'ONLINE' && <Row label="Where" value="Online" />}
+        {b.amountDuePaise && (
+          <Row
+            label={b.isDeposit ? 'Deposit paid' : 'Paid'}
+            value={
+              <span className="inline-flex items-baseline gap-2">
+                {saving && !b.isDeposit && <Was paise={Number(b.amountDuePaise) + saving.offPaise} />}
+                {rupees(b.amountDuePaise)}
+              </span>
+            }
+          />
+        )}
+        {b.isDeposit && b.feePaise && b.amountDuePaise && <Row label="Balance" value={`${rupees(Number(b.feePaise) - Number(b.amountDuePaise))} (invoiced)`} />}
+      </dl>
+      <SavedNote price={price} discount={b.discount} isDeposit={b.isDeposit} className="mt-4" />
+    </>
   );
 
   return (
@@ -207,7 +222,7 @@ export default function BookingStatusPanel({ initial }: { initial: BookingView }
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex justify-between gap-6">
       <dt className="text-ink/60">{label}</dt>

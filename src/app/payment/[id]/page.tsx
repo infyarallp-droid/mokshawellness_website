@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import AuthShell from '@/components/auth/AuthShell';
 import AutoRefresh from '@/components/account/AutoRefresh';
+import { SavedNote } from '@/components/booking/Price';
+import { priceOf, type BookingView } from '@/lib/booking';
 import { rupees } from '@/lib/content';
 import { loadForAccount } from '@/lib/server/account';
 
@@ -25,12 +27,17 @@ export default async function PaymentStatusPage({ params }: { params: Promise<{ 
   const bookingHref = order.bookingId ? `/account/bookings/${order.bookingId}` : null;
 
   if (order.status === 'PAID' && bookingHref) {
+    // Only to say what a discount code saved: the page still works if the booking cannot be loaded.
+    const booking = await loadForAccount<{ booking: BookingView }>(`/api/account/bookings/${encodeURIComponent(order.bookingId!)}`, `/payment/${id}`)
+      .then((r) => r.booking)
+      .catch(() => null);
     return (
       <AuthShell title="You're booked!" subtitle={`${rupees(order.amountPaise)} · ${order.description}`}>
         <div className="mb-6 grid h-16 w-16 place-items-center rounded-full bg-brand/15 text-3xl text-forest" aria-hidden="true">
           ✓
         </div>
         <p className="leading-relaxed text-ink/75">Payment received and your place is confirmed. Your receipt and signed consent form are ready.</p>
+        {booking && <SavedNote price={priceOf(booking)} discount={booking.discount} isDeposit={booking.isDeposit} className="mt-5" />}
         <Link href={bookingHref} className="btn-primary mt-6 w-full">
           See my booking
         </Link>

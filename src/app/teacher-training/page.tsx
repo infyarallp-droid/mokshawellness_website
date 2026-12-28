@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import Reveal from '@/components/Reveal';
 import { CtaBand, Faq, PageHero, ProgrammeCard, SectionHeading } from '@/components/ui';
+import OfferBar from '@/components/offer/OfferBar';
 import { getSite } from '@/lib/content';
+import { OFFER_LIST_ID, offerAppliesTo } from '@/lib/offer';
 
 export const metadata: Metadata = {
   title: 'Teacher Training',
@@ -15,16 +17,23 @@ export default async function TeacherTrainingPage() {
   const t = s.block('training.page');
   const training = s.programmes.filter((p) => p.category === 'TEACHER_TRAINING');
   const faqs = s.faqs('TRAINING');
+  const offer = s.featuredOffer && offerAppliesTo(s.featuredOffer, 'TEACHER_TRAINING') ? s.featuredOffer : null;
   return (
     <>
       <PageHero eyebrow={t.heroEyebrow} title={t.heroTitle}>
         {t.heroBody && <p>{t.heroBody}</p>}
       </PageHero>
 
-      <section className="container-page pb-16 sm:pb-20">
+      {/* The course list; an offer's "Book now" lands here, on the offer bar. */}
+      <section id={OFFER_LIST_ID.TEACHER_TRAINING} className="container-page scroll-mt-28 pb-16 sm:pb-20">
+        {offer && (
+          <div className="pb-10 sm:pb-12">
+            <OfferBar offer={offer} />
+          </div>
+        )}
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {training.map((p, i) => (
-            <ProgrammeCard key={p.slug} programme={p} index={i} />
+            <ProgrammeCard key={p.slug} programme={p} index={i} shownOffer={offer?.code} />
           ))}
         </div>
       </section>

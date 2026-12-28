@@ -4,7 +4,8 @@ import AccountNav from '@/components/account/AccountNav';
 import { getSite, rupees } from '@/lib/content';
 import { loadForAccount, type AccountInfo } from '@/lib/server/account';
 import { AdminApiError } from '@/lib/server/admin-api';
-import { longDate, STATUS_LABEL, type BookingView } from '@/lib/booking';
+import { TagIcon } from '@/components/booking/Price';
+import { longDate, offerName, STATUS_LABEL, type BookingView } from '@/lib/booking';
 
 /** Online bookings; empty if the admin API is older than the booking feature. */
 async function loadBookings(): Promise<BookingView[]> {
@@ -101,7 +102,11 @@ export default async function AccountPage() {
   ]);
   const payOnline = info.payments.enabled;
   const due = dash.invoices.filter((i) => ['UNPAID', 'PARTIAL'].includes(i.status) && Number(i.balancePaise) > 0);
-  const onlinePlans = site.programmes.flatMap((p) => p.onlinePlans.map((pl) => ({ ...pl, course: p.name, slug: p.slug })));
+  // A website offer is added when booking; one for new students only does not apply to someone already at the studio.
+  const returning = info.account.linkedToStudent || dash.invoices.length > 0;
+  const onlinePlans = site.programmes.flatMap((p) =>
+    p.onlinePlans.map((pl) => ({ ...pl, offer: pl.offer && !(pl.offer.newStudentsOnly && returning) ? pl.offer : null, course: p.name, slug: p.slug })),
+  );
   const recentBookings = bookings.slice(0, 6);
 
   return (
@@ -179,7 +184,7 @@ export default async function AccountPage() {
                   </span>
                   <span className="flex items-center gap-3">
                     <Pill label={s.label} cls={s.cls} />
-                    <Link href={`/account/bookings/${b.id}`} className={unfinished ? 'btn-primary !px-4 !py-2' : 'text-sm font-semibold text-forest underline underline-offset-4'}>
+                    <Link href={`/account/bookings/${b.id}`} className={unfinished ? 'btn-primary !px-4 !py-2.5' : 'text-sm font-semibold text-forest underline underline-offset-4'}>
                       {unfinished ? 'Continue' : 'View'}
                     </Link>
                   </span>
@@ -351,10 +356,29 @@ export default async function AccountPage() {
                 <span>
                   <span className="block font-medium text-forest">{pl.course}</span>
                   <span className="text-sm text-ink/60">{pl.title}</span>
+                  {pl.offer && (
+                    <span className="mt-2 flex w-fit items-center gap-1.5 rounded-full bg-clay/10 px-2.5 py-0.5 text-xs font-semibold text-clay">
+                      <TagIcon className="h-3.5 w-3.5" />
+                      {offerName(pl.offer)}
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center justify-between">
-                  <span className="font-display text-xl">{rupees(pl.pricePaise)}</span>
-                  <Link href={pl.slug ? `/book/${pl.slug}?plan=${pl.id}` : `/checkout?plan=${pl.id}`} className="btn-primary !px-4 !py-2">
+                  {pl.offer ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <s className="text-sm text-ink/40 decoration-clay/60">
+                        <span className="sr-only">Usual price </span>
+                        {rupees(pl.pricePaise)}
+                      </s>
+                      <span className="font-display text-xl text-forest">
+                        <span className="sr-only">now </span>
+                        {rupees(Number(pl.pricePaise) - Number(pl.offer.offPaise))}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-display text-xl">{rupees(pl.pricePaise)}</span>
+                  )}
+                  <Link href={pl.slug ? `/book/${pl.slug}?plan=${pl.id}` : `/checkout?plan=${pl.id}`} className="btn-primary !px-4 !py-2.5">
                     Book
                   </Link>
                 </span>

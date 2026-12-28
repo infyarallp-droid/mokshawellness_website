@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { AdminApiError, adminJson } from './admin-api';
 import { getSessionToken } from './session';
+import { getSharedCode } from './share-code';
 
 export interface AccountInfo {
   account: {
@@ -25,7 +26,8 @@ export async function loadForAccount<T>(path: string, returnTo: string): Promise
   const session = await getSessionToken();
   if (!session) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
   try {
-    return await adminJson<T>(path, { session });
+    // Booking pages list the share link's code among the offers.
+    return await adminJson<T>(path, { session, shareCode: path.startsWith('/api/account/bookings') ? await getSharedCode() : null });
   } catch (err) {
     if (err instanceof AdminApiError && (err.status === 401 || err.status === 403)) {
       redirect(`/api/auth/session-expired?next=${encodeURIComponent(returnTo)}`);

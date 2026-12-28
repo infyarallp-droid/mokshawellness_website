@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Reveal from '@/components/Reveal';
 import { TeamCard, TestimonialCard } from '@/components/People';
 import { CtaBand, Faq, HeroArt, ProgrammeCard, SectionHeading } from '@/components/ui';
+import OfferBanner from '@/components/offer/OfferBanner';
 import { getSite } from '@/lib/content';
 
 export default async function HomePage() {
@@ -37,7 +38,7 @@ export default async function HomePage() {
               )}
             </h1>
             {hero.body && <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink/75 sm:text-xl">{hero.body}</p>}
-            <div className="mt-9 flex flex-wrap gap-3">
+            <div className="mt-9 grid gap-3 sm:flex sm:flex-wrap">
               {hero.primaryCtaLabel && hero.primaryCtaHref && (
                 <Link href={hero.primaryCtaHref} className="btn-primary">
                   {hero.primaryCtaLabel}
@@ -63,7 +64,7 @@ export default async function HomePage() {
             </dl>
           </div>
           {hero.imageUrl ? (
-            <div className="relative mx-auto aspect-[4/5] w-full max-w-[30rem] overflow-hidden rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(var(--forest)/0.45)]">
+            <div className="relative mx-auto aspect-[4/3] w-full max-w-[30rem] overflow-hidden rounded-[2rem] sm:aspect-[4/5] sm:rounded-[2.5rem] shadow-[0_30px_80px_-30px_rgb(var(--forest)/0.45)]">
               <Image src={hero.imageUrl} alt="" fill priority sizes="(max-width: 1024px) 100vw, 40vw" className="object-cover" />
             </div>
           ) : (
@@ -71,6 +72,8 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      {s.featuredOffer && <OfferBanner offer={s.featuredOffer} className="container-page pb-6 pt-2 sm:pb-10" />}
 
       {/* Ways to practise */}
       {pillars.items.length > 0 && (
@@ -109,7 +112,7 @@ export default async function HomePage() {
             </div>
             <div className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {regular.slice(0, 3).map((p, i) => (
-                <ProgrammeCard key={p.slug} programme={p} index={i} />
+                <ProgrammeCard key={p.slug} programme={p} index={i} shownOffer={s.featuredOffer?.code} />
               ))}
             </div>
           </div>
@@ -182,9 +185,12 @@ export default async function HomePage() {
               Meet the team
             </Link>
           </div>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/* On phones: a row to swipe through (the next card peeks in); larger screens: a grid. */}
+          <div className="-mx-5 mt-10 flex snap-x snap-mandatory scroll-px-5 gap-4 overflow-x-auto px-5 pb-3 [scrollbar-width:none] sm:mx-0 sm:mt-12 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 [&::-webkit-scrollbar]:hidden">
             {team.map((m, i) => (
-              <TeamCard key={m.id} member={m} index={i} />
+              <div key={m.id} className="w-[80%] max-w-xs shrink-0 snap-start sm:w-auto sm:max-w-none">
+                <TeamCard member={m} index={i} />
+              </div>
             ))}
           </div>
         </section>

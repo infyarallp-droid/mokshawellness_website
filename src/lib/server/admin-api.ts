@@ -28,6 +28,8 @@ interface Opts {
   session?: string | null;
   clientIp?: string;
   userAgent?: string | null;
+  /** A share link's code the visitor's browser remembers: booking replies then list it among the offers. */
+  shareCode?: string | null;
   /** Milliseconds; the free API tier can take ~50 s to wake. */
   timeoutMs?: number;
 }
@@ -40,6 +42,7 @@ export async function adminFetch(path: string, opts: Opts = {}): Promise<Respons
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   if (opts.session) headers.authorization = `Bearer ${opts.session}`;
   if (opts.clientIp) headers['x-client-ip'] = opts.clientIp;
+  if (opts.shareCode) headers['x-share-code'] = opts.shareCode;
   if (opts.userAgent) headers['user-agent'] = opts.userAgent.slice(0, 300);
   try {
     return await fetch(`${cfg.url}${path}`, {

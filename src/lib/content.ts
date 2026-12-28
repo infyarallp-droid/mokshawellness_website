@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { draftMode } from 'next/headers';
 import { DEFAULT_BLOCKS, DEFAULT_FAQS, type Blocks, type LegalBlock, type LegalKey } from '@/content/defaults';
 import { regularClasses, teacherTraining, type Mode, type Programme } from '@/content/programmes';
+import type { PlanOffer } from './booking';
 
 // Everything the website shows comes from the admin panel's public content API,
 // cached and tagged "cms". The admin API calls /api/revalidate after a publish,
@@ -17,6 +18,8 @@ export interface OnlinePlan {
   pricePaise: string;
   durationType: string;
   durationValue: number | null;
+  /** A discount code advertised on the website (older APIs do not send it). */
+  offer?: PlanOffer | null;
 }
 export interface SiteProgramme extends Programme {
   id: string | null;
@@ -105,6 +108,8 @@ interface SitePayload {
   faqs: Faq[];
   announcements: Announcement[];
   gallery: GalleryItem[];
+  /** The highlighted offer (older API versions do not send it). */
+  featuredOffer?: FeaturedOffer | null;
   programmes: {
     id: string;
     slug: string;
@@ -117,6 +122,23 @@ interface SitePayload {
     imageUrl: string | null;
     onlinePlans: OnlinePlan[];
   }[];
+}
+
+/** An offer the studio highlights: a banner on Home, an offer bar on Classes and Teacher Training, and a strip on every page. */
+export interface FeaturedOffer {
+  code: string;
+  /** e.g. "New Year Dhamaka"; null = just the discount. */
+  title: string | null;
+  /** "15% off" / "₹1,000 off". */
+  label: string;
+  kind: 'PERCENT' | 'AMOUNT';
+  percentOff: number | null;
+  amountOffPaise: string | null;
+  /** Last day (India time); null = no end date. */
+  endsOn: string | null;
+  newStudentsOnly: boolean;
+  /** The classes it is for; null = every class booked on the website. */
+  courses: { name: string; slug: string; category: 'REGULAR' | 'TEACHER_TRAINING' }[] | null;
 }
 
 export interface Site {
@@ -133,6 +155,10 @@ export interface Site {
   announcements: Announcement[];
   gallery: GalleryItem[];
   programmes: SiteProgramme[];
+  /** The highlighted offer, when online booking is possible. */
+  featuredOffer: FeaturedOffer | null;
+  /** Classes can be booked and paid for on the website (discount codes and share links only work then). */
+  canBook: boolean;
   /** Number of published blog articles. */
   blogCount: number;
 }
@@ -227,6 +253,9 @@ export const getSite = cache(async (): Promise<Site> => {
     gallery: data?.gallery ?? [],
     programmes: programmes.length ? programmes : fallbackProgrammes(),
     blogCount: data?.blogCount ?? 0,
+    // Offers are applied when booking online, so there is nothing to highlight without it.
+    featuredOffer: canBook ? (data?.featuredOffer ?? null) : null,
+    canBook,
   };
 });
 

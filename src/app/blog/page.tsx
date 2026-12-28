@@ -22,7 +22,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const [featured, ...rest] = active ? [null, ...shown] : shown;
 
   const chip = (selected: boolean) =>
-    `rounded-full px-4 py-2 text-sm font-medium transition ${selected ? 'bg-forest text-cream' : 'border border-forest/15 text-forest hover:border-forest/40'}`;
+    `rounded-full px-4 py-2.5 text-sm font-medium transition ${selected ? 'bg-forest text-cream' : 'border border-forest/15 text-forest hover:border-forest/40'}`;
 
   return (
     <>

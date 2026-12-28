@@ -42,16 +42,17 @@ export default function Footer({
 
         <div>
           <h2 className="font-sans text-xs font-semibold uppercase tracking-[0.22em] text-cream/50">Explore</h2>
-          <ul className="mt-4 space-y-2.5 text-sm">
+          {/* Two columns of big tap targets on phones, a simple list on larger screens. */}
+          <ul className="mt-3 grid grid-cols-2 gap-x-6 text-sm sm:mt-4 sm:block sm:space-y-2.5">
             {nav.map((item) => (
               <li key={item.href}>
-                <Link href={item.href} className="transition hover:text-white">
+                <Link href={item.href} className="flex min-h-11 items-center transition hover:text-white sm:inline sm:min-h-0">
                   {item.label}
                 </Link>
               </li>
             ))}
             <li>
-              <Link href="/account" className="transition hover:text-white">
+              <Link href="/account" className="flex min-h-11 items-center transition hover:text-white sm:inline sm:min-h-0">
                 My account
               </Link>
             </li>
@@ -60,47 +61,47 @@ export default function Footer({
 
         <div>
           <h2 className="font-sans text-xs font-semibold uppercase tracking-[0.22em] text-cream/50">Get in touch</h2>
-          <ul className="mt-4 space-y-2.5 text-sm">
+          <ul className="mt-3 text-sm sm:mt-4 sm:space-y-2.5">
             {settings.phone && (
               <li>
-                <a href={`tel:${settings.phone.replace(/[^\d+]/g, '')}`} className="transition hover:text-white">
+                <a href={`tel:${settings.phone.replace(/[^\d+]/g, '')}`} className="inline-flex min-h-11 items-center sm:min-h-0 transition hover:text-white">
                   {settings.phone}
                 </a>
               </li>
             )}
             {wa && (
               <li>
-                <a href={wa} target="_blank" rel="noopener noreferrer" className="transition hover:text-white">
+                <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center sm:min-h-0 transition hover:text-white">
                   WhatsApp: {formatWhatsApp(settings.whatsapp)}
                 </a>
               </li>
             )}
             {settings.email && (
               <li>
-                <a href={`mailto:${settings.email}`} className="break-all transition hover:text-white">
+                <a href={`mailto:${settings.email}`} className="inline-flex min-h-11 items-center sm:min-h-0 break-all transition hover:text-white">
                   {settings.email}
                 </a>
               </li>
             )}
-            {settings.address.length > 0 && <li className="leading-relaxed">{settings.address.join(', ')}</li>}
+            {settings.address.length > 0 && <li className="py-2 leading-relaxed sm:py-0">{settings.address.join(', ')}</li>}
             {settings.mapsUrl && (
               <li>
-                <a href={settings.mapsUrl} target="_blank" rel="noopener noreferrer" className="transition hover:text-white">
+                <a href={settings.mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center sm:min-h-0 transition hover:text-white">
                   Find us on Google
                 </a>
               </li>
             )}
             <li>
-              <Link href="/contact#enquire" className="font-semibold text-cream underline decoration-cream/30 underline-offset-4 transition hover:decoration-cream">
+              <Link href="/contact#enquire" className="inline-flex min-h-11 items-center sm:min-h-0 font-semibold text-cream underline decoration-cream/30 underline-offset-4 transition hover:decoration-cream">
                 {hasContact ? 'Send an enquiry' : 'Send us an enquiry'}
               </Link>
             </li>
           </ul>
           {socials.length > 0 && (
-            <ul className="mt-5 flex gap-4 text-sm">
+            <ul className="mt-3 flex flex-wrap gap-x-5 text-sm sm:mt-5 sm:gap-4">
               {socials.map((s) => (
                 <li key={s.label}>
-                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="transition hover:text-white">
+                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center sm:min-h-0 transition hover:text-white">
                     {s.label}
                   </a>
                 </li>
@@ -115,10 +116,10 @@ export default function Footer({
             © {new Date().getFullYear()} {site.name}. All rights reserved.
           </p>
           {policies.length > 0 && (
-            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            <ul className="flex flex-wrap gap-x-5 sm:gap-x-4 sm:gap-y-1">
               {policies.map((p) => (
                 <li key={p.href}>
-                  <Link href={p.href} className="hover:text-cream">
+                  <Link href={p.href} className="inline-flex min-h-10 items-center hover:text-cream sm:min-h-0">
                     {p.label}
                   </Link>
                 </li>

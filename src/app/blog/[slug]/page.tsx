@@ -61,21 +61,21 @@ export default async function BlogPostPage({ params }: Props) {
           <div aria-hidden="true" className="absolute -right-32 -top-40 h-[28rem] w-[28rem] rounded-full bg-sage/70 blur-3xl" />
           <div aria-hidden="true" className="absolute -left-40 top-20 h-80 w-80 rounded-full bg-sand blur-3xl" />
           <div className="container-page relative max-w-3xl pb-10 pt-12 sm:pt-20">
-            <Link href="/blog" className="text-sm font-semibold text-forest hover:text-brand">
+            <Link href="/blog" className="-my-2.5 inline-block py-2.5 text-sm font-semibold text-forest hover:text-brand">
               ← All articles
             </Link>
             {post.tags.length > 0 && (
-              <ul className="mt-8 flex flex-wrap gap-2">
+              <ul className="mt-5 flex flex-wrap gap-x-4">
                 {post.tags.map((t) => (
                   <li key={t}>
-                    <Link href={`/blog?tag=${encodeURIComponent(t)}`} className="eyebrow hover:text-forest">
+                    <Link href={`/blog?tag=${encodeURIComponent(t)}`} className="eyebrow inline-block py-3 hover:text-forest">
                       {t}
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
-            <h1 className="mt-4 text-4xl font-medium leading-[1.1] sm:text-5xl">{post.title}</h1>
+            <h1 className={`${post.tags.length ? 'mt-1' : 'mt-4'} text-4xl font-medium leading-[1.1] sm:text-5xl`}>{post.title}</h1>
             <p className="mt-5 text-lg leading-relaxed text-ink/75">{post.excerpt}</p>
             <p className="mt-6 text-sm text-ink/60">
               {[post.authorName && `By ${post.authorName}`, post.publishedAt && formatDate(post.publishedAt), `${post.readMinutes} min read`]

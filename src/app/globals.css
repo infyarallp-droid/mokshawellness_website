@@ -84,7 +84,12 @@
     transition: none;
   }
   .animate-breathe,
-  .animate-drift {
+  .animate-drift,
+  .animate-pop,
+  .animate-shine,
+  .animate-spin-slow,
+  .animate-ping,
+  .animate-pulse {
     animation: none;
   }
 }

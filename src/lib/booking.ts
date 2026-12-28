@@ -54,6 +54,24 @@ export interface BookingDocument {
   createdAt: string;
 }
 
+/** A discount code the studio advertises on the website for a plan; it is added to the booking automatically. */
+export interface PlanOffer {
+  code: string;
+  /** The offer's name, e.g. "New Year Dhamaka" (older APIs do not send it). */
+  title?: string | null;
+  label: string;
+  offPaise: string;
+  endsOn: string | null;
+  newStudentsOnly: boolean;
+}
+
+/** "New Year Dhamaka · 15% off", or just "15% off" when the offer has no name. */
+export const offerName = (o: Pick<PlanOffer, 'title' | 'label'>) => (o.title ? `${o.title} · ${o.label}` : o.label);
+
+/** "until 31 Dec" for an offer's last day. */
+export const offerUntil = (iso: string) =>
+  `until ${new Date(`${iso.slice(0, 10)}T00:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }).replace(' ', '\u00a0')}`;
+
 export interface BookingPrice {
   fullPaise: string;
   offPaise: string;
@@ -73,6 +91,14 @@ export function priceOf(b: Pick<BookingView, 'price' | 'plan'>): BookingPrice {
       dueNowPaise: b.plan.depositPaise ?? b.plan.totalPaise,
     }
   );
+}
+
+/** How much a discount code saves, in paise and as a whole percentage of the usual price (null when nothing is off). */
+export function savingOf(p: BookingPrice): { offPaise: number; percent: number } | null {
+  const off = Number(p.offPaise);
+  const full = Number(p.fullPaise);
+  if (!(off > 0)) return null;
+  return { offPaise: off, percent: full > 0 ? Math.round((off / full) * 100) : 0 };
 }
 
 export interface BookingView {
@@ -145,15 +171,97 @@ export interface BookingResponse {
   booking: BookingView;
   form: BookingForm | null;
   prefill?: BookingPrefill | null;
+  /** When a booking starts with a share link's code: whether it went on, and if not, why. */
+  sharedCode?: SharedCodeOutcome | null;
+  /** While it can still be paid: the codes it can choose between (older APIs do not send it). */
+  offers?: BookingOffer[] | null;
 }
+
+/**
+ * A discount code the pay step lists: the website's offers for the class, the share link's code and the code on the
+ * booking now. One code per booking; the one taking off the most is put on automatically and the student may swap.
+ */
+export interface BookingOffer {
+  code: string;
+  title: string | null;
+  label: string;
+  endsOn: string | null;
+  newStudentsOnly: boolean;
+  /** What it takes off this booking; null when this student can't use it. */
+  offPaise: string | null;
+  /** A few words on why not, e.g. "For new students only". */
+  why: string | null;
+  fromLink: boolean;
+  best: boolean;
+  applied: boolean;
+}
+
+// ───────────────────────── Share links ─────────────────────────
+// A link such as /classes?code=FRIEND10 makes the website remember the code for 30 days and add it to the
+// visitor's bookings, so private codes (referrals, partners) need no typing.
+
+/** The same rule as the studio's codes: 3–20 letters, numbers or dashes. */
+export const SHARE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{2,19}$/;
+export const shareCodeOf = (raw: string | null | undefined) => {
+  const code = (raw ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  return SHARE_CODE_PATTERN.test(code) ? code : null;
+};
+
+/** What a share link's code gives, for the "Code saved" note (GET /api/public/discount-codes/:code). */
+export interface SharedCodeInfo {
+  code: string;
+  title: string | null;
+  label: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  newStudentsOnly: boolean;
+  courses: { name: string; slug: string; category: 'REGULAR' | 'TEACHER_TRAINING' }[] | null;
+}
+
+/** The remembered code on a class's booking page: whether it can be used for this class, and if not, why. */
+export interface SharedCodeView {
+  code: string;
+  title: string | null;
+  label: string | null;
+  usable: boolean;
+  note: string | null;
+  /** False: the website forgets it (ended, used up, not a code). */
+  keep: boolean;
+}
+
+export interface SharedCodeOutcome {
+  code: string;
+  applied: boolean;
+  message: string | null;
+  keep: boolean;
+}
+
+/** Why a share link's code wasn't added to a booking, kept for its pay step (sessionStorage key; JSON { code, message }). */
+export const sharedNoteKey = (bookingId: string) => `mw_code_note:${bookingId}`;
 
 /** Public booking options for one programme (GET /api/public/booking/:slug). */
 export interface BookingOptions {
   bookable: boolean;
   course: { id: string; slug: string; name: string; category: 'REGULAR' | 'TEACHER_TRAINING'; mode: 'STUDIO' | 'ONLINE' | 'BOTH'; requiresCertificate: boolean; minAge: number | null; summary: string | null };
-  plans: { id: string; title: string; durationType: string; durationValue: number | null; sessionsPerWeek: number | null; pricePaise: string; taxPaise: string; totalPaise: string; depositPaise: string | null }[];
+  plans: {
+    id: string;
+    title: string;
+    durationType: string;
+    durationValue: number | null;
+    sessionsPerWeek: number | null;
+    pricePaise: string;
+    taxPaise: string;
+    totalPaise: string;
+    depositPaise: string | null;
+    /** An advertised code, with the total after it (older APIs do not send it). */
+    offer?: (PlanOffer & { totalPaise: string }) | null;
+  }[];
   batches: (BookingBatch & { seatsLeft: number | null; full: boolean })[];
   startWindow: { from: string; days: number };
+  /** A discount code could be used for this class today (older APIs do not send it). */
+  discountCodes?: boolean;
+  /** The share link's code the visitor's browser remembers, when there is one. */
+  sharedCode?: SharedCodeView | null;
 }
 
 export const DAY_NAMES: Record<string, string> = { MON: 'Mon', TUE: 'Tue', WED: 'Wed', THU: 'Thu', FRI: 'Fri', SAT: 'Sat', SUN: 'Sun' };

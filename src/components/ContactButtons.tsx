@@ -3,7 +3,8 @@ import { site } from '@/content/site';
 
 // Floating contact shortcuts (bottom-right of every page). Each button appears
 // only when its link is filled in: admin panel → Website → Page Content →
-// "Contact details & footer".
+// "Contact details & footer". On phones only WhatsApp floats (a column of buttons would cover the
+// page); the other links are in the footer.
 
 export interface ContactLinks {
   whatsapp: string | null;
@@ -69,7 +70,7 @@ export default function ContactButtons({ links }: { links: ContactLinks }) {
           rel="noopener noreferrer"
           aria-label={`${site.name} on ${b.label}`}
           title={b.label}
-          className={`grid h-11 w-11 place-items-center rounded-full shadow-md transition hover:scale-110 focus-visible:ring-2 focus-visible:ring-brand ${b.className}`}
+          className={`grid h-11 w-11 place-items-center rounded-full shadow-md transition max-sm:hidden hover:scale-110 focus-visible:ring-2 focus-visible:ring-brand ${b.className}`}
         >
           {ICONS[b.key]}
         </a>

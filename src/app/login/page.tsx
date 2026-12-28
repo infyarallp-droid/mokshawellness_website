@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       footer={
         <>
           New here?{' '}
-          <Link href={`/signup${sp.next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-forest underline underline-offset-4">
+          <Link href={`/signup${sp.next ? `?next=${encodeURIComponent(next)}` : ''}`} className="-my-2.5 inline-block py-2.5 font-semibold text-forest underline underline-offset-4">
             Create an account
           </Link>
         </>

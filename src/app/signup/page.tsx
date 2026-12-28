@@ -22,7 +22,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
       footer={
         <>
           Already have an account?{' '}
-          <Link href={`/login${sp.next ? `?next=${encodeURIComponent(next)}` : ''}`} className="font-semibold text-forest underline underline-offset-4">
+          <Link href={`/login${sp.next ? `?next=${encodeURIComponent(next)}` : ''}`} className="-my-2.5 inline-block py-2.5 font-semibold text-forest underline underline-offset-4">
             Sign in
           </Link>
         </>

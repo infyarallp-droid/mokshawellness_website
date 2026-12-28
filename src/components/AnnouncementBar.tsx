@@ -11,7 +11,7 @@ export default function AnnouncementBar({ items }: { items: Announcement[] }) {
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-bindu" aria-hidden="true" />
           <span>{a.message}</span>
           {a.linkUrl && (
-            <Link href={a.linkUrl} className="font-semibold underline decoration-cream/40 underline-offset-4 hover:decoration-cream">
+            <Link href={a.linkUrl} className="-my-2.5 py-2.5 font-semibold underline decoration-cream/40 underline-offset-4 hover:decoration-cream">
               {a.linkLabel || 'Learn more'}
             </Link>
           )}
